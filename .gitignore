@@ -1,0 +1,11 @@
+# Theos build artifacts
+.theos/
+obj/
+packages/
+*.tipa
+*.deb
+*.ipa
+
+# macOS
+.DS_Store
+imgui.ini

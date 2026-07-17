@@ -1,0 +1,66 @@
+name: Build nizhniy .tipa
+
+# Builds the Theos application package on a macOS runner (Xcode provides the
+# iOS toolchain; a patched Theos SDK provides the private-framework stubs the
+# project links against). The resulting packages/ (.tipa + .deb) is uploaded
+# as a workflow artifact.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/project-structure-bwa5nw
+    paths-ignore:
+      - '**/*.md'
+
+jobs:
+  build:
+    runs-on: macos-14
+    env:
+      THEOS: ${{ github.workspace }}/theos
+      SDK_VERSION: "16.5"
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Install build tools
+        run: brew install ldid dpkg make
+
+      - name: Install Theos
+        run: |
+          git clone --quiet --recursive https://github.com/theos/theos.git "$THEOS"
+          echo "Theos at $THEOS"
+
+      - name: Fetch patched iOS SDK (${{ env.SDK_VERSION }})
+        run: |
+          set -e
+          mkdir -p "$THEOS/sdks"
+          tmp="$(mktemp -d)"
+          git clone -n --depth 1 --filter=tree:0 \
+            https://github.com/theos/sdks.git "$tmp"
+          cd "$tmp"
+          git sparse-checkout set --no-cone "iPhoneOS${SDK_VERSION}.sdk"
+          git checkout
+          mv "iPhoneOS${SDK_VERSION}.sdk" "$THEOS/sdks/"
+          ls "$THEOS/sdks"
+
+      - name: Build package
+        working-directory: src
+        run: |
+          set -e
+          make package FINALPACKAGE=1 THEOS="$THEOS" \
+            TARGET=iphone:clang:${SDK_VERSION}:14.0
+          echo "---- packages ----"
+          ls -la packages || true
+
+      - name: Upload package artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nizhniy-tipa
+          path: |
+            src/packages/*.tipa
+            src/packages/*.deb
+          if-no-files-found: warn

@@ -85,13 +85,16 @@ gui.IgnoreGuiInset = true
 gui.Parent = PlayerGui
 
 -- main window
+local WIN_W, WIN_H = 288, 300   -- default size (compact); resizable at runtime
+
 local win = Instance.new("Frame")
 win.Name = "Window"
-win.AnchorPoint = Vector2.new(0.5, 0.5)
-win.Position = UDim2.new(0.5, 0, 0.5, 0)
-win.Size = UDim2.new(0, 340, 0, 372)
+win.AnchorPoint = Vector2.new(0, 0)
+win.Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2)
+win.Size = UDim2.new(0, WIN_W, 0, WIN_H)
 win.BackgroundColor3 = C.panel
 win.BorderSizePixel = 0
+win.ClipsDescendants = true   -- so collapsing to the bar hides the body
 win.Parent = gui
 corner(win, 16)
 
@@ -475,79 +478,76 @@ local function makeDraggable(frame, handle)
 end
 makeDraggable(win, header)
 
+-- shared window state (used by both resize and collapse below)
+local collapsed = false
+local expandedH = WIN_H           -- remembers height so resize + collapse play nice
+
 --==================================================================
---  minimize -> floating sun bubble (tap to reopen), works everywhere
+--  resize grip (bottom-right) — mouse and touch
 --==================================================================
-local bubble = Instance.new("TextButton")
-bubble.Name = "Bubble"
-bubble.AnchorPoint = Vector2.new(0.5, 0.5)
-bubble.Position = UDim2.new(0, 60, 0, 120)
-bubble.Size = UDim2.new(0, 54, 0, 54)
-bubble.BackgroundColor3 = C.sunA
-bubble.Text = "☀"
-bubble.TextColor3 = C.sand
-bubble.TextSize = 30
-bubble.Font = Enum.Font.GothamBold
-bubble.AutoButtonColor = false
-bubble.Visible = false
-bubble.Parent = gui
-corner(bubble, 27)
-sunsetGradient(bubble, 45)
+local grip = Instance.new("TextButton")
+grip.Name = "Grip"
+grip.AnchorPoint = Vector2.new(1, 1)
+grip.Position = UDim2.new(1, -4, 1, -4)
+grip.Size = UDim2.new(0, 18, 0, 18)
+grip.BackgroundColor3 = C.sunB
+grip.BackgroundTransparency = 0.25
+grip.Text = "⟋"
+grip.TextColor3 = C.textHi
+grip.TextSize = 13
+grip.Font = Enum.Font.GothamBold
+grip.AutoButtonColor = false
+grip.ZIndex = 5
+grip.Parent = win
+corner(grip, 5)
 
-local bStroke = Instance.new("UIStroke")
-bStroke.Color = C.sand
-bStroke.Thickness = 1.5
-bStroke.Transparency = 0.3
-bStroke.Parent = bubble
+local MIN_W, MIN_H = 236, 190
+local MAX_W, MAX_H = 460, 520
+local resizing = false
 
-makeDraggable(bubble, bubble)
-
-local popIn  = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local popOut = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-
--- track whether the bubble tap is a real tap or the tail of a drag
-local function distanceMoved(a, b)
-	return (Vector2.new(a.X.Offset, a.Y.Offset) - Vector2.new(b.X.Offset, b.Y.Offset)).Magnitude
-end
-
-minBtn.MouseButton1Click:Connect(function()
-	bubble.Position = UDim2.new(
-		0, win.AbsolutePosition.X + 27,
-		0, win.AbsolutePosition.Y + 27
-	)
-	bubble.Visible = true
-	bubble.Size = UDim2.new(0, 0, 0, 0)
-	TweenService:Create(bubble, popIn, { Size = UDim2.new(0, 54, 0, 54) }):Play()
-	TweenService:Create(win, popOut, { Size = UDim2.new(0, 0, 0, 0) }):Play()
-	task.delay(0.16, function() win.Visible = false; win.Size = UDim2.new(0, 340, 0, 372) end)
-end)
-
--- only reopen if the press didn't turn into a drag
-local pressStart
-bubble.InputBegan:Connect(function(input)
+grip.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
-		pressStart = bubble.Position
+		resizing = true
 	end
 end)
-bubble.MouseButton1Click:Connect(function()
-	if pressStart and distanceMoved(bubble.Position, pressStart) > 6 then return end
-	win.Visible = true
-	win.Size = UDim2.new(0, 0, 0, 0)
-	win.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- drop the window right where the bubble sits (bubble center = corner + 27)
-	win.Position = UDim2.new(
-		0, bubble.AbsolutePosition.X + 27,
-		0, bubble.AbsolutePosition.Y + 27
-	)
-	TweenService:Create(win, popIn, { Size = UDim2.new(0, 340, 0, 372) }):Play()
-	TweenService:Create(bubble, popOut, { Size = UDim2.new(0, 0, 0, 0) }):Play()
-	task.delay(0.16, function() bubble.Visible = false end)
+UserInputService.InputChanged:Connect(function(input)
+	if not resizing or collapsed then return end
+	if input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch then
+		local newW = math.clamp(input.Position.X - win.AbsolutePosition.X, MIN_W, MAX_W)
+		local newH = math.clamp(input.Position.Y - win.AbsolutePosition.Y, MIN_H, MAX_H)
+		expandedH = newH
+		win.Size = UDim2.new(0, newW, 0, newH)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		resizing = false
+	end
+end)
+
+--==================================================================
+--  collapse into the title bar (not a close, just rolls up)
+--==================================================================
+local HEADER_H = 52
+local barTween = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+minBtn.MouseButton1Click:Connect(function()
+	collapsed = not collapsed
+	grip.Visible = not collapsed
+	minBtn.Text = collapsed and "+" or "–"
+	local targetH = collapsed and HEADER_H or expandedH
+	TweenService:Create(win, barTween, {
+		Size = UDim2.new(0, win.Size.X.Offset, 0, targetH),
+	}):Play()
 end)
 
 -- intro pop
-win.Size = UDim2.new(0, 0, 0, 0)
-TweenService:Create(win, popIn, { Size = UDim2.new(0, 340, 0, 372) }):Play()
+local popIn = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+win.Size = UDim2.new(0, WIN_W, 0, 0)
+TweenService:Create(win, popIn, { Size = UDim2.new(0, WIN_W, 0, WIN_H) }):Play()
 
 --==================================================================
 --  ANTI AFK

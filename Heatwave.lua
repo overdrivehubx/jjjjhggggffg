@@ -77,6 +77,19 @@ local function stroke(inst, col, thick, trans)
 	return s
 end
 
+-- tiny tactile press feedback via UIScale
+local function addPop(btn, down)
+	local sc = Instance.new("UIScale")
+	sc.Parent = btn
+	local target = down or 0.9
+	local function to(v)
+		TweenService:Create(sc, TweenInfo.new(0.1, Enum.EasingStyle.Quad), { Scale = v }):Play()
+	end
+	btn.MouseButton1Down:Connect(function() to(target) end)
+	btn.MouseButton1Up:Connect(function() to(1) end)
+	btn.MouseLeave:Connect(function() to(1) end)
+end
+
 --==================================================================
 --  root gui
 --==================================================================
@@ -123,10 +136,31 @@ win.Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2)
 win.Size = UDim2.new(0, WIN_W, 0, WIN_H)
 win.BackgroundColor3 = C.card
 win.BorderSizePixel = 0
+win.ZIndex = 2
 win.Active = true             -- absorb clicks so they don't reach the game behind
 win.ClipsDescendants = true   -- so collapsing to the bar hides the body
 win.Parent = gui
 corner(win, 16)
+
+-- soft drop shadow so the panel feels like it floats (tracks drag + resize)
+local shadow = Instance.new("ImageLabel")
+shadow.Name = "Shadow"
+shadow.BackgroundTransparency = 1
+shadow.Image = "rbxassetid://6014261993"
+shadow.ImageColor3 = Color3.fromRGB(24, 44, 76)
+shadow.ImageTransparency = 0.45
+shadow.ScaleType = Enum.ScaleType.Slice
+shadow.SliceCenter = Rect.new(49, 49, 450, 450)
+shadow.ZIndex = 1
+shadow.Parent = gui
+local function syncShadow()
+	local p, s = win.Position, win.Size
+	shadow.Position = UDim2.new(p.X.Scale, p.X.Offset - 22, p.Y.Scale, p.Y.Offset - 18)
+	shadow.Size = UDim2.new(s.X.Scale, s.X.Offset + 44, s.Y.Scale, s.Y.Offset + 46)
+end
+win:GetPropertyChangedSignal("Position"):Connect(syncShadow)
+win:GetPropertyChangedSignal("Size"):Connect(syncShadow)
+syncShadow()
 
 -- the whole window is one smooth light-blue -> white wash (no hard seams)
 gradient(win, C.bgTop, C.bgBot, 90)
@@ -151,15 +185,26 @@ divider.BackgroundTransparency = 0.9
 divider.BorderSizePixel = 0
 divider.Parent = header
 
+-- rounded gradient badge as a little logo
+local badge = Instance.new("Frame")
+badge.Size = UDim2.new(0, 30, 0, 30)
+badge.AnchorPoint = Vector2.new(0, 0.5)
+badge.Position = UDim2.new(0, 12, 0.5, 0)
+badge.BackgroundColor3 = C.accent
+badge.BorderSizePixel = 0
+badge.Parent = header
+corner(badge, 9)
+gradient(badge, C.accent2, C.accent, 115)
+stroke(badge, Color3.fromRGB(255, 255, 255), 1, 0.55)
+
 local sun = Instance.new("TextLabel")
-sun.Size = UDim2.new(0, 34, 1, 0)
-sun.Position = UDim2.new(0, 12, 0, 0)
+sun.Size = UDim2.new(1, 0, 1, 0)
 sun.BackgroundTransparency = 1
 sun.Text = "☀"
-sun.TextColor3 = Color3.fromRGB(255, 184, 66)  -- warm sun over the cool wash
-sun.TextSize = 24
+sun.TextColor3 = Color3.fromRGB(255, 255, 255)
+sun.TextSize = 18
 sun.Font = Enum.Font.GothamBold
-sun.Parent = header
+sun.Parent = badge
 
 local titleWrap = Instance.new("Frame")
 titleWrap.Size = UDim2.new(1, -110, 1, 0)
@@ -177,10 +222,21 @@ title.TextSize = 16
 title.Font = Enum.Font.GothamBlack
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = titleWrap
+gradient(title, Color3.fromRGB(38, 66, 100), Color3.fromRGB(24, 44, 72), 90)
+
+-- small status dot: green while the farm is running, grey when idle
+local statusDot = Instance.new("Frame")
+statusDot.Size = UDim2.new(0, 7, 0, 7)
+statusDot.AnchorPoint = Vector2.new(0, 0.5)
+statusDot.Position = UDim2.new(0, 1, 0, 37)
+statusDot.BackgroundColor3 = C.inkSoft
+statusDot.BorderSizePixel = 0
+statusDot.Parent = titleWrap
+corner(statusDot, 4)
 
 local subtitle = Instance.new("TextLabel")
-subtitle.Size = UDim2.new(1, 0, 0, 14)
-subtitle.Position = UDim2.new(0, 0, 0, 30)
+subtitle.Size = UDim2.new(1, -14, 0, 14)
+subtitle.Position = UDim2.new(0, 14, 0, 30)
 subtitle.BackgroundTransparency = 1
 subtitle.Text = "summer update · mm2"
 subtitle.TextColor3 = C.inkSoft
@@ -205,6 +261,7 @@ minBtn.AutoButtonColor = false
 minBtn.Parent = header
 corner(minBtn, 8)
 stroke(minBtn, C.accent, 1, 0.75)
+addPop(minBtn)
 
 --------------------------------------------------------------------
 -- body (scrolling so it survives tiny phone screens)
@@ -318,6 +375,7 @@ local function toggle(label, sub, initial, onChange)
 	track.BackgroundColor3 = initial and C.accent or C.trackOff
 	track.Parent = f
 	corner(track, 13)
+	addPop(track, 0.94)
 
 	local knob = Instance.new("Frame")
 	knob.Size = UDim2.new(0, 20, 0, 20)
@@ -472,6 +530,9 @@ end
 sectionLabel("Farming")
 toggle("Auto Farm", "grab every coin on the map", cfg.autoFarm, function(s)
 	cfg.autoFarm = s
+	TweenService:Create(statusDot, TweenInfo.new(0.2), {
+		BackgroundColor3 = s and Color3.fromRGB(70, 200, 120) or C.inkSoft,
+	}):Play()
 end)
 slider("Farm Speed", 5, 120, cfg.farmSpeed, "", function(v)
 	cfg.farmSpeed = v
@@ -541,6 +602,7 @@ grip.ZIndex = 5
 grip.Parent = win
 corner(grip, 5)
 stroke(grip, C.accent, 1, 0.6)
+addPop(grip, 0.85)
 
 local MIN_W, MIN_H = 236, 190
 local MAX_W, MAX_H = 460, 520

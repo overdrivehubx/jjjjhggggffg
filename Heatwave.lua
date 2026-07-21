@@ -26,20 +26,17 @@ local stats = {
 }
 
 --==================================================================
---  palette — sunset / beach vibe
+--  palette — soft light-blue -> white
 --==================================================================
 local C = {
-	panel     = Color3.fromRGB(20, 28, 40),     -- cool dark base
-	panelSoft = Color3.fromRGB(28, 38, 54),
-	row       = Color3.fromRGB(38, 50, 70),
-	sunA      = Color3.fromRGB(126, 200, 255),  -- light blue (gradient start)
-	sunB      = Color3.fromRGB(240, 249, 255),  -- near white (gradient end)
-	sea       = Color3.fromRGB(64, 156, 245),   -- blue accent (toggles/values)
-	sand      = Color3.fromRGB(150, 210, 250),  -- sky blue (labels)
-	ink       = Color3.fromRGB(18, 52, 92),     -- dark text for light header
-	textHi    = Color3.fromRGB(240, 248, 255),
-	textLo    = Color3.fromRGB(176, 190, 210),
-	off       = Color3.fromRGB(60, 72, 92),
+	bgTop    = Color3.fromRGB(170, 212, 247),  -- window gradient: light blue (top)
+	bgBot    = Color3.fromRGB(247, 251, 255),  -- window gradient: near white (bottom)
+	card     = Color3.fromRGB(255, 255, 255),  -- card surface
+	accent   = Color3.fromRGB(56, 138, 230),   -- primary blue
+	accent2  = Color3.fromRGB(104, 182, 246),  -- lighter blue (gradient partner)
+	trackOff = Color3.fromRGB(205, 219, 233),  -- toggle-off / slider track
+	ink      = Color3.fromRGB(30, 52, 80),     -- primary text
+	inkSoft  = Color3.fromRGB(104, 124, 150),  -- secondary text
 }
 
 local function corner(inst, r)
@@ -59,15 +56,23 @@ local function pad(inst, p)
 	return u
 end
 
-local function sunsetGradient(inst, rot)
+-- smooth two-stop gradient; default flows top -> bottom
+local function gradient(inst, c1, c2, rot)
 	local g = Instance.new("UIGradient")
-	g.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, C.sunA),
-		ColorSequenceKeypoint.new(1, C.sunB),
-	})
-	g.Rotation = rot or 25
+	g.Color = ColorSequence.new(c1, c2)
+	g.Rotation = rot or 90
 	g.Parent = inst
 	return g
+end
+
+local function stroke(inst, col, thick, trans)
+	local s = Instance.new("UIStroke")
+	s.Color = col
+	s.Thickness = thick or 1
+	s.Transparency = trans or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = inst
+	return s
 end
 
 --==================================================================
@@ -107,25 +112,23 @@ if not pcall(function() gui.Parent = guiParent end) then
 end
 
 -- main window
-local WIN_W, WIN_H = 288, 300   -- default size (compact); resizable at runtime
+local WIN_W, WIN_H = 292, 340   -- default size (compact); resizable at runtime
 
 local win = Instance.new("Frame")
 win.Name = "Window"
 win.AnchorPoint = Vector2.new(0, 0)
 win.Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2)
 win.Size = UDim2.new(0, WIN_W, 0, WIN_H)
-win.BackgroundColor3 = C.panel
+win.BackgroundColor3 = C.card
 win.BorderSizePixel = 0
 win.Active = true             -- absorb clicks so they don't reach the game behind
 win.ClipsDescendants = true   -- so collapsing to the bar hides the body
 win.Parent = gui
 corner(win, 16)
 
-local winStroke = Instance.new("UIStroke")
-winStroke.Color = C.sunB
-winStroke.Thickness = 1.4
-winStroke.Transparency = 0.55
-winStroke.Parent = win
+-- the whole window is one smooth light-blue -> white wash (no hard seams)
+gradient(win, C.bgTop, C.bgBot, 90)
+stroke(win, Color3.fromRGB(255, 255, 255), 1, 0.4)
 
 --------------------------------------------------------------------
 -- header (drag handle + minimize)
@@ -133,28 +136,26 @@ winStroke.Parent = win
 local header = Instance.new("Frame")
 header.Name = "Header"
 header.Size = UDim2.new(1, 0, 0, 52)
-header.BackgroundColor3 = C.sunA
+header.BackgroundTransparency = 1     -- let the window gradient show through
 header.BorderSizePixel = 0
 header.Parent = win
-corner(header, 16)
-sunsetGradient(header, 20)
 
--- cover the bottom rounded corners of the header so it blends into the panel
-local headerFix = Instance.new("Frame")
-headerFix.Size = UDim2.new(1, 0, 0, 16)
-headerFix.Position = UDim2.new(0, 0, 1, -16)
-headerFix.BackgroundColor3 = C.sunB
-headerFix.BorderSizePixel = 0
-headerFix.ZIndex = 0
-headerFix.Parent = header
+-- soft hairline under the header instead of a hard color block
+local divider = Instance.new("Frame")
+divider.Size = UDim2.new(1, -24, 0, 1)
+divider.Position = UDim2.new(0, 12, 1, -1)
+divider.BackgroundColor3 = C.ink
+divider.BackgroundTransparency = 0.9
+divider.BorderSizePixel = 0
+divider.Parent = header
 
 local sun = Instance.new("TextLabel")
 sun.Size = UDim2.new(0, 34, 1, 0)
 sun.Position = UDim2.new(0, 12, 0, 0)
 sun.BackgroundTransparency = 1
 sun.Text = "☀"
-sun.TextColor3 = Color3.fromRGB(255, 190, 70)  -- gold sun pops on the light header
-sun.TextSize = 26
+sun.TextColor3 = Color3.fromRGB(255, 184, 66)  -- warm sun over the cool wash
+sun.TextSize = 24
 sun.Font = Enum.Font.GothamBold
 sun.Parent = header
 
@@ -180,8 +181,8 @@ subtitle.Size = UDim2.new(1, 0, 0, 14)
 subtitle.Position = UDim2.new(0, 0, 0, 30)
 subtitle.BackgroundTransparency = 1
 subtitle.Text = "summer update · mm2"
-subtitle.TextColor3 = C.ink
-subtitle.TextTransparency = 0.35
+subtitle.TextColor3 = C.inkSoft
+subtitle.TextTransparency = 0
 subtitle.TextSize = 11
 subtitle.Font = Enum.Font.GothamMedium
 subtitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -191,16 +192,17 @@ local minBtn = Instance.new("TextButton")
 minBtn.Name = "Min"
 minBtn.AnchorPoint = Vector2.new(1, 0.5)
 minBtn.Position = UDim2.new(1, -14, 0.5, 0)
-minBtn.Size = UDim2.new(0, 30, 0, 30)
-minBtn.BackgroundColor3 = C.ink
-minBtn.BackgroundTransparency = 0.85
+minBtn.Size = UDim2.new(0, 28, 0, 28)
+minBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.BackgroundTransparency = 0.35
 minBtn.Text = "–"
 minBtn.TextColor3 = C.ink
-minBtn.TextSize = 24
+minBtn.TextSize = 22
 minBtn.Font = Enum.Font.GothamBold
 minBtn.AutoButtonColor = false
 minBtn.Parent = header
-corner(minBtn, 9)
+corner(minBtn, 8)
+stroke(minBtn, C.accent, 1, 0.75)
 
 --------------------------------------------------------------------
 -- body (scrolling so it survives tiny phone screens)
@@ -213,8 +215,8 @@ body.Size = UDim2.new(1, 0, 1, -52)
 body.BackgroundTransparency = 1
 body.BorderSizePixel = 0
 body.ScrollBarThickness = 3
-body.ScrollBarImageColor3 = C.sunB
-body.ScrollBarImageTransparency = 0.4
+body.ScrollBarImageColor3 = C.accent
+body.ScrollBarImageTransparency = 0.55
 body.CanvasSize = UDim2.new(0, 0, 0, 0)
 body.Parent = win
 pad(body, 12)
@@ -243,7 +245,7 @@ local function sectionLabel(text)
 	l.Size = UDim2.new(1, 0, 0, 16)
 	l.BackgroundTransparency = 1
 	l.Text = string.upper(text)
-	l.TextColor3 = C.sand
+	l.TextColor3 = C.inkSoft
 	l.TextSize = 11
 	l.Font = Enum.Font.GothamBold
 	l.TextXAlignment = Enum.TextXAlignment.Left
@@ -255,11 +257,13 @@ end
 local function card(height)
 	local f = Instance.new("Frame")
 	f.Size = UDim2.new(1, 0, 0, height)
-	f.BackgroundColor3 = C.panelSoft
+	f.BackgroundColor3 = C.card
+	f.BackgroundTransparency = 0.12   -- let a hint of the wash through
 	f.BorderSizePixel = 0
 	f.LayoutOrder = nextOrder()
 	f.Parent = body
 	corner(f, 10)
+	stroke(f, Color3.fromRGB(255, 255, 255), 1, 0.35)
 	return f
 end
 
@@ -272,7 +276,7 @@ local function toggle(label, sub, initial, onChange)
 	name.Size = UDim2.new(1, -80, 0, sub and 20 or 44)
 	name.BackgroundTransparency = 1
 	name.Text = label
-	name.TextColor3 = C.textHi
+	name.TextColor3 = C.ink
 	name.TextSize = 14
 	name.Font = Enum.Font.GothamSemibold
 	name.TextXAlignment = Enum.TextXAlignment.Left
@@ -285,7 +289,7 @@ local function toggle(label, sub, initial, onChange)
 		d.Size = UDim2.new(1, -80, 0, 16)
 		d.BackgroundTransparency = 1
 		d.Text = sub
-		d.TextColor3 = C.textLo
+		d.TextColor3 = C.inkSoft
 		d.TextSize = 11
 		d.Font = Enum.Font.Gotham
 		d.TextXAlignment = Enum.TextXAlignment.Left
@@ -298,7 +302,7 @@ local function toggle(label, sub, initial, onChange)
 	track.Size = UDim2.new(0, 50, 0, 26)
 	track.AutoButtonColor = false
 	track.Text = ""
-	track.BackgroundColor3 = initial and C.sea or C.off
+	track.BackgroundColor3 = initial and C.accent or C.trackOff
 	track.Parent = f
 	corner(track, 13)
 
@@ -309,12 +313,13 @@ local function toggle(label, sub, initial, onChange)
 	knob.BorderSizePixel = 0
 	knob.Parent = track
 	corner(knob, 10)
+	stroke(knob, Color3.fromRGB(70, 100, 140), 1, 0.85)
 
 	local state = initial
-	local ti = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local ti = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	track.MouseButton1Click:Connect(function()
 		state = not state
-		TweenService:Create(track, ti, { BackgroundColor3 = state and C.sea or C.off }):Play()
+		TweenService:Create(track, ti, { BackgroundColor3 = state and C.accent or C.trackOff }):Play()
 		TweenService:Create(knob, ti, {
 			Position = state and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10),
 		}):Play()
@@ -333,7 +338,7 @@ local function slider(label, minV, maxV, initial, suffix, onChange)
 	name.Size = UDim2.new(1, -80, 0, 18)
 	name.BackgroundTransparency = 1
 	name.Text = label
-	name.TextColor3 = C.textHi
+	name.TextColor3 = C.ink
 	name.TextSize = 14
 	name.Font = Enum.Font.GothamSemibold
 	name.TextXAlignment = Enum.TextXAlignment.Left
@@ -345,7 +350,7 @@ local function slider(label, minV, maxV, initial, suffix, onChange)
 	val.Size = UDim2.new(0, 70, 0, 18)
 	val.BackgroundTransparency = 1
 	val.Text = tostring(initial) .. (suffix or "")
-	val.TextColor3 = C.sand
+	val.TextColor3 = C.accent
 	val.TextSize = 14
 	val.Font = Enum.Font.GothamBold
 	val.TextXAlignment = Enum.TextXAlignment.Right
@@ -354,18 +359,18 @@ local function slider(label, minV, maxV, initial, suffix, onChange)
 	local track = Instance.new("Frame")
 	track.Position = UDim2.new(0, 12, 0, 38)
 	track.Size = UDim2.new(1, -24, 0, 8)
-	track.BackgroundColor3 = C.row
+	track.BackgroundColor3 = C.trackOff
 	track.BorderSizePixel = 0
 	track.Parent = f
 	corner(track, 4)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.new((initial - minV) / (maxV - minV), 0, 1, 0)
-	fill.BackgroundColor3 = C.sunA
+	fill.BackgroundColor3 = C.accent
 	fill.BorderSizePixel = 0
 	fill.Parent = track
 	corner(fill, 4)
-	sunsetGradient(fill, 0)
+	gradient(fill, C.accent2, C.accent, 0)
 
 	local knob = Instance.new("Frame")
 	knob.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -376,6 +381,7 @@ local function slider(label, minV, maxV, initial, suffix, onChange)
 	knob.ZIndex = 2
 	knob.Parent = track
 	corner(knob, 8)
+	stroke(knob, C.accent, 1.4, 0.15)
 
 	-- oversized invisible hit area so it's easy to grab on a phone
 	local hit = Instance.new("TextButton")
@@ -427,7 +433,7 @@ local function statRow(label, initial)
 	n.Size = UDim2.new(0.6, 0, 1, 0)
 	n.BackgroundTransparency = 1
 	n.Text = label
-	n.TextColor3 = C.textLo
+	n.TextColor3 = C.inkSoft
 	n.TextSize = 13
 	n.Font = Enum.Font.GothamMedium
 	n.TextXAlignment = Enum.TextXAlignment.Left
@@ -439,7 +445,7 @@ local function statRow(label, initial)
 	v.Size = UDim2.new(0.4, 0, 1, 0)
 	v.BackgroundTransparency = 1
 	v.Text = tostring(initial)
-	v.TextColor3 = C.sea
+	v.TextColor3 = C.accent
 	v.TextSize = 15
 	v.Font = Enum.Font.GothamBold
 	v.TextXAlignment = Enum.TextXAlignment.Right
@@ -510,17 +516,18 @@ local grip = Instance.new("TextButton")
 grip.Name = "Grip"
 grip.AnchorPoint = Vector2.new(1, 1)
 grip.Position = UDim2.new(1, -4, 1, -4)
-grip.Size = UDim2.new(0, 18, 0, 18)
-grip.BackgroundColor3 = C.sunB
+grip.Size = UDim2.new(0, 16, 0, 16)
+grip.BackgroundColor3 = C.card
 grip.BackgroundTransparency = 0.25
 grip.Text = "⟋"
-grip.TextColor3 = C.textHi
-grip.TextSize = 13
+grip.TextColor3 = C.accent
+grip.TextSize = 12
 grip.Font = Enum.Font.GothamBold
 grip.AutoButtonColor = false
 grip.ZIndex = 5
 grip.Parent = win
 corner(grip, 5)
+stroke(grip, C.accent, 1, 0.6)
 
 local MIN_W, MIN_H = 236, 190
 local MAX_W, MAX_H = 460, 520

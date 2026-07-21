@@ -1,6 +1,6 @@
---// Heatwave — MM2 summer helper
+--// Summer Autofarm — MM2 helper
 --// coins autofarm + anti afk. drag/minimize works on pc and mobile
---// keep it simple, keep it warm
+--// light blue / white theme
 
 local Players            = game:GetService("Players")
 local TweenService       = game:GetService("TweenService")
@@ -29,16 +29,17 @@ local stats = {
 --  palette — sunset / beach vibe
 --==================================================================
 local C = {
-	panel     = Color3.fromRGB(30, 24, 38),
-	panelSoft = Color3.fromRGB(41, 33, 52),
-	row       = Color3.fromRGB(48, 39, 60),
-	sunA      = Color3.fromRGB(255, 148, 74),   -- orange
-	sunB      = Color3.fromRGB(255, 92, 128),   -- pink
-	sea       = Color3.fromRGB(52, 208, 186),   -- teal
-	sand      = Color3.fromRGB(255, 216, 138),  -- warm yellow
-	textHi    = Color3.fromRGB(255, 246, 238),
-	textLo    = Color3.fromRGB(190, 176, 196),
-	off       = Color3.fromRGB(70, 60, 82),
+	panel     = Color3.fromRGB(20, 28, 40),     -- cool dark base
+	panelSoft = Color3.fromRGB(28, 38, 54),
+	row       = Color3.fromRGB(38, 50, 70),
+	sunA      = Color3.fromRGB(126, 200, 255),  -- light blue (gradient start)
+	sunB      = Color3.fromRGB(240, 249, 255),  -- near white (gradient end)
+	sea       = Color3.fromRGB(64, 156, 245),   -- blue accent (toggles/values)
+	sand      = Color3.fromRGB(150, 210, 250),  -- sky blue (labels)
+	ink       = Color3.fromRGB(18, 52, 92),     -- dark text for light header
+	textHi    = Color3.fromRGB(240, 248, 255),
+	textLo    = Color3.fromRGB(176, 190, 210),
+	off       = Color3.fromRGB(60, 72, 92),
 }
 
 local function corner(inst, r)
@@ -72,12 +73,12 @@ end
 --==================================================================
 --  root gui
 --==================================================================
-if PlayerGui:FindFirstChild("Heatwave") then
-	PlayerGui.Heatwave:Destroy()
+if PlayerGui:FindFirstChild("SummerAutofarm") then
+	PlayerGui.SummerAutofarm:Destroy()
 end
 
 local gui = Instance.new("ScreenGui")
-gui.Name = "Heatwave"
+gui.Name = "SummerAutofarm"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.IgnoreGuiInset = true
@@ -129,7 +130,7 @@ sun.Size = UDim2.new(0, 34, 1, 0)
 sun.Position = UDim2.new(0, 12, 0, 0)
 sun.BackgroundTransparency = 1
 sun.Text = "☀"
-sun.TextColor3 = C.sand
+sun.TextColor3 = Color3.fromRGB(255, 190, 70)  -- gold sun pops on the light header
 sun.TextSize = 26
 sun.Font = Enum.Font.GothamBold
 sun.Parent = header
@@ -144,9 +145,9 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 22)
 title.Position = UDim2.new(0, 0, 0, 8)
 title.BackgroundTransparency = 1
-title.Text = "Heatwave"
-title.TextColor3 = C.textHi
-title.TextSize = 19
+title.Text = "Summer Autofarm"
+title.TextColor3 = C.ink
+title.TextSize = 16
 title.Font = Enum.Font.GothamBlack
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = titleWrap
@@ -156,8 +157,8 @@ subtitle.Size = UDim2.new(1, 0, 0, 14)
 subtitle.Position = UDim2.new(0, 0, 0, 30)
 subtitle.BackgroundTransparency = 1
 subtitle.Text = "summer update · mm2"
-subtitle.TextColor3 = Color3.fromRGB(255, 236, 220)
-subtitle.TextTransparency = 0.15
+subtitle.TextColor3 = C.ink
+subtitle.TextTransparency = 0.35
 subtitle.TextSize = 11
 subtitle.Font = Enum.Font.GothamMedium
 subtitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -168,10 +169,10 @@ minBtn.Name = "Min"
 minBtn.AnchorPoint = Vector2.new(1, 0.5)
 minBtn.Position = UDim2.new(1, -14, 0.5, 0)
 minBtn.Size = UDim2.new(0, 30, 0, 30)
-minBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-minBtn.BackgroundTransparency = 0.78
+minBtn.BackgroundColor3 = C.ink
+minBtn.BackgroundTransparency = 0.85
 minBtn.Text = "–"
-minBtn.TextColor3 = C.textHi
+minBtn.TextColor3 = C.ink
 minBtn.TextSize = 24
 minBtn.Font = Enum.Font.GothamBold
 minBtn.AutoButtonColor = false

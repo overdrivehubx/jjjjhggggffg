@@ -32,6 +32,8 @@ local C = {
 	bgTop    = Color3.fromRGB(170, 212, 247),  -- window gradient: light blue (top)
 	bgBot    = Color3.fromRGB(247, 251, 255),  -- window gradient: near white (bottom)
 	card     = Color3.fromRGB(255, 255, 255),  -- card surface
+	glass    = Color3.fromRGB(223, 229, 238),  -- frosted, faintly grey card
+	glassTop = Color3.fromRGB(244, 247, 251),  -- lighter sheen at the top
 	accent   = Color3.fromRGB(56, 138, 230),   -- primary blue
 	accent2  = Color3.fromRGB(104, 182, 246),  -- lighter blue (gradient partner)
 	trackOff = Color3.fromRGB(205, 219, 233),  -- toggle-off / slider track
@@ -257,13 +259,24 @@ end
 local function card(height)
 	local f = Instance.new("Frame")
 	f.Size = UDim2.new(1, 0, 0, height)
-	f.BackgroundColor3 = C.card
-	f.BackgroundTransparency = 0.12   -- let a hint of the wash through
+	f.BackgroundColor3 = C.glass
+	f.BackgroundTransparency = 0.12
 	f.BorderSizePixel = 0
 	f.LayoutOrder = nextOrder()
 	f.Parent = body
 	corner(f, 10)
-	stroke(f, Color3.fromRGB(255, 255, 255), 1, 0.35)
+
+	-- frosted-glass look: brighter/denser at the top, fading softer to the bottom
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(C.glassTop, C.glass)
+	g.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.0),
+		NumberSequenceKeypoint.new(1, 0.28),
+	})
+	g.Parent = f
+
+	stroke(f, Color3.fromRGB(255, 255, 255), 1, 0.5)
 	return f
 end
 

@@ -73,8 +73,27 @@ end
 --==================================================================
 --  root gui
 --==================================================================
-if PlayerGui:FindFirstChild("SummerAutofarm") then
-	PlayerGui.SummerAutofarm:Destroy()
+-- pick the highest layer we can reach so we draw over the game ui.
+-- gethui() (protected) > CoreGui > PlayerGui, whatever the executor allows.
+local guiParent = PlayerGui
+do
+	local ok, hui = pcall(function() return gethui and gethui() end)
+	if ok and hui then
+		guiParent = hui
+	else
+		local ok2, cg = pcall(function() return game:GetService("CoreGui") end)
+		if ok2 and cg then guiParent = cg end
+	end
+end
+
+-- wipe any leftover copy (old "Heatwave" build included) from every place it could live
+for _, where in ipairs({ guiParent, PlayerGui, game:GetService("CoreGui") }) do
+	pcall(function()
+		for _, name in ipairs({ "SummerAutofarm", "Heatwave", "XHub" }) do
+			local old = where:FindFirstChild(name)
+			if old then old:Destroy() end
+		end
+	end)
 end
 
 local gui = Instance.new("ScreenGui")
@@ -82,7 +101,10 @@ gui.Name = "SummerAutofarm"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.IgnoreGuiInset = true
-gui.Parent = PlayerGui
+gui.DisplayOrder = 999999          -- sit on top of the game's own guis
+if not pcall(function() gui.Parent = guiParent end) then
+	gui.Parent = PlayerGui
+end
 
 -- main window
 local WIN_W, WIN_H = 288, 300   -- default size (compact); resizable at runtime
@@ -94,6 +116,7 @@ win.Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2)
 win.Size = UDim2.new(0, WIN_W, 0, WIN_H)
 win.BackgroundColor3 = C.panel
 win.BorderSizePixel = 0
+win.Active = true             -- absorb clicks so they don't reach the game behind
 win.ClipsDescendants = true   -- so collapsing to the bar hides the body
 win.Parent = gui
 corner(win, 16)
@@ -184,6 +207,7 @@ corner(minBtn, 9)
 --------------------------------------------------------------------
 local body = Instance.new("ScrollingFrame")
 body.Name = "Body"
+body.Active = true
 body.Position = UDim2.new(0, 0, 0, 52)
 body.Size = UDim2.new(1, 0, 1, -52)
 body.BackgroundTransparency = 1

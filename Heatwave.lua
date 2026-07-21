@@ -189,7 +189,6 @@ body.ScrollBarThickness = 3
 body.ScrollBarImageColor3 = C.sunB
 body.ScrollBarImageTransparency = 0.4
 body.CanvasSize = UDim2.new(0, 0, 0, 0)
-body.AutomaticCanvasSize = Enum.AutomaticCanvasSize.Y
 body.Parent = win
 pad(body, 12)
 
@@ -197,6 +196,11 @@ local list = Instance.new("UIListLayout")
 list.Padding = UDim.new(0, 10)
 list.SortOrder = Enum.SortOrder.LayoutOrder
 list.Parent = body
+
+-- grow the scroll canvas by hand (older executors choke on AutomaticCanvasSize)
+list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	body.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 24)
+end)
 
 local order = 0
 local function nextOrder()

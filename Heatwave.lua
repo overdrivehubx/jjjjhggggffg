@@ -17,7 +17,6 @@ local cfg = {
 	autoFarm   = false,
 	antiAFK    = true,
 	farmSpeed  = 30,    -- studs/sec-ish, higher = snappier tweens
-	tpRange    = 160,   -- coins farther than this get instant teleport
 	loopDelay  = 0.18,
 }
 
@@ -433,9 +432,6 @@ end)
 slider("Farm Speed", 5, 120, cfg.farmSpeed, "", function(v)
 	cfg.farmSpeed = v
 end)
-slider("Teleport Range", 0, 500, cfg.tpRange, "st", function(v)
-	cfg.tpRange = v
-end)
 
 sectionLabel("Utility")
 toggle("Anti AFK", "never get kicked for idling", cfg.antiAFK, function(s)
@@ -624,21 +620,18 @@ task.spawn(function()
 			local coin, dist = nearestCoin()
 			if coin then
 				local hrp = root()
-				if dist > cfg.tpRange then
-					hrp.CFrame = coin.CFrame
-				else
-					local t = TweenService:Create(
-						hrp,
-						TweenInfo.new(dist / math.max(cfg.farmSpeed, 1), Enum.EasingStyle.Linear),
-						{ CFrame = coin.CFrame }
-					)
-					t:Play()
-					repeat task.wait()
-					until not coin:FindFirstChild("TouchInterest")
-						or not roundActive
-						or not cfg.autoFarm
-					t:Cancel()
-				end
+				-- always glide with a tween (no instant teleport -> no anti-cheat kick)
+				local t = TweenService:Create(
+					hrp,
+					TweenInfo.new(dist / math.max(cfg.farmSpeed, 1), Enum.EasingStyle.Linear),
+					{ CFrame = coin.CFrame }
+				)
+				t:Play()
+				repeat task.wait()
+				until not coin:FindFirstChild("TouchInterest")
+					or not roundActive
+					or not cfg.autoFarm
+				t:Cancel()
 			end
 		end
 		task.wait(cfg.loopDelay)

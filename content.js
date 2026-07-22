@@ -257,6 +257,73 @@
     }
   }
 
+  // Text of the "Not interested" menu item, with a few localized fallbacks in
+  // case the UI language isn't English.
+  const NOT_INTERESTED_RE =
+    /(not interested|no me interesa|n[aã]o (me )?interess|pas int[ée]ress|kein interesse|не интересует|не цікавить|不感兴趣|不感興趣|興味がない|관심\s*없음|ไม่สนใจ)/i;
+
+  // Open the per-video options popover via a long-press on the video, which is
+  // how TikTok web exposes "Not interested" / "Report".
+  async function openVideoMenu() {
+    const v = activeVideo();
+    const target = v ? (v.closest("div") || v) : null;
+    if (!target) return false;
+    const r = target.getBoundingClientRect();
+    const cx = Math.round(r.left + r.width / 2);
+    const cy = Math.round(r.top + r.height / 2);
+    const base = {
+      bubbles: true, cancelable: true, clientX: cx, clientY: cy,
+      pointerId: 1, button: 0, buttons: 1, isPrimary: true, pointerType: "mouse"
+    };
+    try { target.dispatchEvent(new PointerEvent("pointerdown", base)); } catch (e) {}
+    target.dispatchEvent(new MouseEvent("mousedown", base));
+    await sleep(rnd(680, 950)); // hold long enough to trigger the long-press
+    try { target.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0 })); } catch (e) {}
+    target.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0 }));
+    await sleep(rnd(350, 650));
+    return true;
+  }
+
+  // Find a visible, short-text menu item matching a regex (e.g. "Not interested").
+  function findMenuItem(re) {
+    const nodes = document.querySelectorAll(
+      'div[role="menuitem"],li,button,span,div,p'
+    );
+    for (const n of nodes) {
+      const t = (n.textContent || "").trim();
+      if (!t || t.length > 40) continue;
+      if (!re.test(t)) continue;
+      const r = n.getBoundingClientRect();
+      if (r.height > 0 && r.width > 0) return n;
+    }
+    return null;
+  }
+
+  // Tell TikTok we're not interested in the current (non-English) clip so it
+  // stops recommending similar videos. Returns true if the option was clicked.
+  async function markNotInterested() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // Maybe it's already open from a previous attempt.
+      let item = findMenuItem(NOT_INTERESTED_RE);
+      if (!item) {
+        await openVideoMenu();
+        item = findMenuItem(NOT_INTERESTED_RE);
+      }
+      if (item) {
+        await sleep(rnd(150, 450));
+        item.click();
+        await sleep(rnd(500, 900));
+        return true;
+      }
+      await sleep(400);
+    }
+    // Close any popover we opened but couldn't use, so it doesn't block scrolling.
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true
+    }));
+    return false;
+  }
+
   // ---- The warmup loop ----------------------------------------------------
 
   const likedSignatures = new Set();
@@ -373,25 +440,46 @@
         const en = patch.englishCount || cur.englishCount || 0;
         const other = patch.nonEnglishCount || cur.nonEnglishCount || 0;
         const totalJudged = en + other;
-        if (totalJudged >= 6 && other / totalJudged > 0.5) {
-          patch.warning = "Feed does not look US / English. Use a US IP/VPN & set your region to United States, then restart. Likes are paused until it looks English.";
-        } else if (totalJudged >= 6) {
+        if (totalJudged >= 8 && other / totalJudged > 0.5) {
+          patch.warning = "Feed still isn't US / English despite marking clips “Not interested”. Set your region/IP to the United States (VPN) and restart.";
+        } else if (totalJudged >= 8) {
           patch.warning = "";
         }
         await patchState(patch);
 
+        // --- Non-English clip → mark "Not interested" and move on ---
+        // This trains the recommender to stop showing similar (non-EN) videos.
+        if (lang === "other") {
+          await setStatus("Non-English clip → marking “Not interested”");
+          await sleep(pick([1200, 3000])); // brief, human-ish pause before acting
+          if (stopRequested) break;
+
+          const beforeSrc = video ? (video.currentSrc || video.src) : "";
+          const ok = await markNotInterested();
+          const c = await getState();
+          await patchState({
+            notInterestedCount: (c.notInterestedCount || 0) + (ok ? 1 : 0),
+            status: ok
+              ? "Marked “Not interested” (non-English)"
+              : "Couldn't find “Not interested” — skipping clip"
+          });
+
+          await sleep(pick(CFG.interVideoPauseMs));
+          // TikTok usually auto-advances after "Not interested"; only scroll if
+          // it didn't actually move on.
+          const after = activeVideo();
+          const afterSrc = after ? (after.currentSrc || after.src) : "";
+          if (!ok || !afterSrc || afterSrc === beforeSrc) {
+            await goToNext("down");
+          }
+          continue; // don't watch/like a clip we just rejected
+        }
+
         const freshState = await getState();
-        const feedIsEnglish = !(freshState.warning && freshState.warning.length);
-        await setStatus(
-          feedIsEnglish
-            ? `Watching (${lang === "en" ? "EN" : lang === "other" ? "non-EN" : "?"})`
-            : "Feed not English — just observing"
-        );
+        await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);
 
         // --- Maybe drop a like (English feeds only) ---
-        if (feedIsEnglish) {
-          await maybeLike(freshState, lang);
-        }
+        await maybeLike(freshState, lang);
         if (stopRequested) break;
 
         // --- Decide how long to watch, then scroll on ---

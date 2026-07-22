@@ -9,6 +9,7 @@ const els = {
   likes: document.getElementById("likes"),
   videos: document.getElementById("videos"),
   english: document.getElementById("english"),
+  notInterested: document.getElementById("notInterested"),
   startBtn: document.getElementById("startBtn"),
   stopBtn: document.getElementById("stopBtn")
 };
@@ -40,6 +41,7 @@ function render(state) {
     els.likes.textContent = "—";
     els.videos.textContent = "0";
     els.english.textContent = "—";
+    els.notInterested.textContent = "0";
     els.warning.classList.add("hidden");
     return;
   }
@@ -61,6 +63,7 @@ function render(state) {
   els.english.textContent = judged > 0
     ? `${Math.round((en / judged) * 100)}%`
     : "—";
+  els.notInterested.textContent = state.notInterestedCount || 0;
 
   if (state.warning) {
     els.warning.textContent = state.warning;

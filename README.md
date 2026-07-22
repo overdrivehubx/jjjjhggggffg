@@ -29,9 +29,14 @@ bot / shadow-banned.
   It watches a few seconds *before* liking, and never likes the same clip twice
   or a clip that's already liked.
 - **Verifies the feed is English (US).** It reads each caption and classifies it
-  as English / non-English / unknown. If the feed is clearly not English it
-  shows a warning and **pauses liking** until it looks English again. Likes only
-  ever happen on confirmed-English clips.
+  as English / non-English / unknown. Likes only ever happen on
+  confirmed-English clips.
+- **Marks non-English clips "Not interested."** When a clip is clearly
+  non-English, the bot opens the video's options (long-press) and taps
+  **Not interested** so TikTok stops recommending similar videos — actively
+  steering the feed toward US / English content instead of just skipping. If the
+  feed is *still* mostly non-English after a while, it shows a warning to fix
+  your region/VPN.
 - **Human touches:** occasional cursor movement, a small random pause between
   videos, and a rare scroll back up — plus it **pauses when the tab is in the
   background** (a real person isn't watching a hidden tab).
@@ -51,9 +56,10 @@ bot / shadow-banned.
 2. Open <https://www.tiktok.com/> and let the **For You** feed load. Log in.
 3. Keep that tab **in the foreground** (the warmup pauses if the tab is hidden).
 4. Click the extension icon → **Start warmup (1.5h)**.
-5. Watch the popup: time left, likes done, videos watched, and the % of the
-   feed detected as English. If you see the orange warning, your feed isn't
-   English — fix your region/VPN and restart.
+5. Watch the popup: time left, likes done, videos watched, the % of the feed
+   detected as English, and how many clips were marked **Not interested**. If
+   you see the orange warning, your feed is still non-English — fix your
+   region/VPN and restart.
 
 You can press **Stop** at any time.
 

@@ -79,6 +79,7 @@ async function startSession() {
     englishCount: 0,
     nonEnglishCount: 0,
     unknownCount: 0,
+    notInterestedCount: 0,
     status: "Starting…",
     warning: "",
     lastUpdate: now

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Warmup</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>TikTok Warmup</h1>
+    <span id="dot" class="dot idle" title="idle"></span>
+  </header>
+
+  <p class="status" id="status">Idle</p>
+  <p class="warning hidden" id="warning"></p>
+
+  <div class="grid">
+    <div class="cell">
+      <span class="label">Time left</span>
+      <span class="value" id="timeLeft">—</span>
+    </div>
+    <div class="cell">
+      <span class="label">Likes</span>
+      <span class="value" id="likes">—</span>
+    </div>
+    <div class="cell">
+      <span class="label">Videos watched</span>
+      <span class="value" id="videos">0</span>
+    </div>
+    <div class="cell">
+      <span class="label">English feed</span>
+      <span class="value" id="english">—</span>
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button id="startBtn" class="primary">Start warmup (1.5h)</button>
+    <button id="stopBtn" class="danger hidden">Stop</button>
+  </div>
+
+  <p class="hint" id="hint">
+    Open the TikTok <b>For You</b> feed in a tab, keep it in the foreground,
+    then start. Make sure your region / IP is United States for an English feed.
+  </p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

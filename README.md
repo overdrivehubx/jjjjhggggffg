@@ -115,6 +115,11 @@ so it won't load — use the ready-made zip instead.
 
 You can press **Stop** at any time.
 
+Settings (hashtags, likes, interests, Groq key) are saved as you type and
+mirrored to browser sync. Because reinstalling the extension wipes its storage,
+use **Backup / restore**: press **Export**, copy the code, and after reinstalling
+paste it back and press **Restore** to bring everything (including the key) back.
+
 ## Tuning
 
 Timings and counts are constants at the top of the source files, so you can

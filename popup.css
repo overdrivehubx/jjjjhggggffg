@@ -170,6 +170,31 @@ textarea#interests { resize: vertical; min-height: 38px; }
 
 .hint.tiny { font-size: 10px; margin: 0; }
 
+.backup { margin-top: 4px; }
+.backup summary {
+  font-size: 11px;
+  color: #8b8b96;
+  cursor: pointer;
+  user-select: none;
+}
+.backup summary:hover { color: #cfcfd6; }
+.backup textarea {
+  width: 100%;
+  margin-top: 6px;
+  background: #191920;
+  border: 1px solid #26262f;
+  border-radius: 8px;
+  color: #f4f4f6;
+  font-size: 11px;
+  padding: 7px 8px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  resize: vertical;
+  word-break: break-all;
+}
+.backup textarea:focus { outline: none; border-color: #fe2c55; }
+.backup .ghost { padding: 6px 10px; }
+.backup .ghost + .ghost { margin-left: 6px; }
+
 .buttons { display: flex; gap: 8px; }
 
 /* ---- Activity log ---- */

@@ -21,6 +21,10 @@ const els = {
   aiTestResult: document.getElementById("aiTestResult"),
   saved: document.getElementById("saved"),
   saveBtn: document.getElementById("saveBtn"),
+  backupBox: document.getElementById("backupBox"),
+  backupMsg: document.getElementById("backupMsg"),
+  exportBtn: document.getElementById("exportBtn"),
+  importBtn: document.getElementById("importBtn"),
   log: document.getElementById("log"),
   clearLogBtn: document.getElementById("clearLogBtn"),
   startBtn: document.getElementById("startBtn"),
@@ -49,6 +53,29 @@ function storageSet(obj) {
       chrome.storage.local.set(obj, () => { void chrome.runtime.lastError; resolve(); });
     } catch (e) { resolve(); }
   });
+}
+// storage.sync survives an extension reinstall when the browser has account
+// sync on. Best-effort mirror so settings/key come back automatically.
+function syncGet(key) {
+  return new Promise((resolve) => {
+    try {
+      if (!chrome.storage || !chrome.storage.sync) return resolve({});
+      chrome.storage.sync.get(key, (d) => { void chrome.runtime.lastError; resolve(d || {}); });
+    } catch (e) { resolve({}); }
+  });
+}
+function syncSet(obj) {
+  return new Promise((resolve) => {
+    try {
+      if (!chrome.storage || !chrome.storage.sync) return resolve();
+      chrome.storage.sync.set(obj, () => { void chrome.runtime.lastError; resolve(); });
+    } catch (e) { resolve(); }
+  });
+}
+// Persist settings to both local and sync.
+async function persistSettings(s) {
+  await storageSet({ [SETTINGS_KEY]: s });
+  await syncSet({ [SETTINGS_KEY]: s });
 }
 
 function send(type) {
@@ -81,24 +108,39 @@ function currentSettings() {
   };
 }
 
-async function loadSettings() {
-  const data = await storageGet(SETTINGS_KEY);
-  const s = data[SETTINGS_KEY] || {};
+function fillFields(s) {
+  s = s || {};
   els.tags.value = Array.isArray(s.targetHashtags) ? s.targetHashtags.join(", ") : "";
   els.likesInput.value = typeof s.likesPerSession === "number" ? s.likesPerSession : 2;
   els.interests.value = s.interests || "";
   els.aiApiKey.value = s.aiApiKey || "";
 }
 
-async function saveSettings() {
+async function loadSettings() {
+  const data = await storageGet(SETTINGS_KEY);
+  let s = data[SETTINGS_KEY];
+  // If local storage was wiped (e.g. after a reinstall), try to recover from
+  // the synced copy and write it back locally.
+  if (!s) {
+    const syn = await syncGet(SETTINGS_KEY);
+    if (syn[SETTINGS_KEY]) {
+      s = syn[SETTINGS_KEY];
+      await storageSet({ [SETTINGS_KEY]: s });
+    }
+  }
+  fillFields(s || {});
+}
+
+// Save without clobbering what the user is mid-typing (no field reformatting).
+async function saveSettings(quiet) {
   const s = currentSettings();
-  await storageSet({ [SETTINGS_KEY]: s });
-  els.tags.value = s.targetHashtags.join(", ");
-  els.likesInput.value = s.likesPerSession;
-  const mode = s.aiApiKey && s.interests ? "AI"
-    : (s.interests ? "keywords" : "off");
-  els.saved.textContent = `Saved: ${s.likesPerSession} like(s), topics ${mode}`;
-  setTimeout(() => { els.saved.textContent = ""; }, 2500);
+  await persistSettings(s);
+  if (!quiet) {
+    const mode = s.aiApiKey && s.interests ? "AI"
+      : (s.interests ? "keywords" : "off");
+    els.saved.textContent = `Saved: ${s.likesPerSession} like(s), topics ${mode}`;
+    setTimeout(() => { els.saved.textContent = ""; }, 2500);
+  }
 }
 
 function render(state) {
@@ -187,11 +229,47 @@ async function refresh() {
   render(res && res.state);
 }
 
-els.saveBtn.addEventListener("click", saveSettings);
-els.tags.addEventListener("blur", saveSettings);
-els.likesInput.addEventListener("change", saveSettings);
-els.interests.addEventListener("blur", saveSettings);
-els.aiApiKey.addEventListener("blur", saveSettings);
+els.saveBtn.addEventListener("click", () => saveSettings(false));
+// Save on every keystroke/change (quietly) so nothing is lost if the popup is
+// closed before a blur fires - common on mobile.
+["input", "change"].forEach((ev) => {
+  [els.tags, els.likesInput, els.interests, els.aiApiKey].forEach((el) => {
+    el.addEventListener(ev, () => saveSettings(true));
+  });
+});
+
+// ---- Backup / restore (survives reinstall) ----
+els.exportBtn.addEventListener("click", async () => {
+  await saveSettings(true);
+  const data = await storageGet(SETTINGS_KEY);
+  const s = data[SETTINGS_KEY] || currentSettings();
+  els.backupBox.value = JSON.stringify(s);
+  els.backupBox.focus();
+  els.backupBox.select();
+  els.backupMsg.textContent = "Copied to the box - save this text";
+  setTimeout(() => { els.backupMsg.textContent = ""; }, 3000);
+});
+
+els.importBtn.addEventListener("click", async () => {
+  const raw = (els.backupBox.value || "").trim();
+  if (!raw) { els.backupMsg.textContent = "Paste a backup code first"; return; }
+  let s;
+  try { s = JSON.parse(raw); } catch (e) { s = null; }
+  if (!s || typeof s !== "object") {
+    els.backupMsg.textContent = "Invalid backup code";
+    return;
+  }
+  const clean = {
+    targetHashtags: Array.isArray(s.targetHashtags) ? s.targetHashtags : [],
+    likesPerSession: typeof s.likesPerSession === "number" ? s.likesPerSession : 2,
+    interests: typeof s.interests === "string" ? s.interests : "",
+    aiApiKey: typeof s.aiApiKey === "string" ? s.aiApiKey : ""
+  };
+  await persistSettings(clean);
+  fillFields(clean);
+  els.backupMsg.textContent = "Restored!";
+  setTimeout(() => { els.backupMsg.textContent = ""; }, 3000);
+});
 
 els.clearLogBtn.addEventListener("click", async () => {
   const data = await storageGet("warmup");
@@ -226,7 +304,7 @@ els.testBtn.addEventListener("click", async () => {
 
 els.startBtn.addEventListener("click", async () => {
   els.startBtn.disabled = true;
-  await saveSettings();     // make sure the latest hashtags are stored first
+  await saveSettings(true);   // make sure the latest settings are stored first
   await send("START");
   els.startBtn.disabled = false;
   refresh();

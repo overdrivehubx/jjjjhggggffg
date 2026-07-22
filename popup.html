@@ -77,6 +77,22 @@
       <span class="saved" id="saved"></span>
       <button id="saveBtn" class="ghost">Save settings</button>
     </div>
+
+    <details class="backup">
+      <summary>Backup / restore (survives reinstall)</summary>
+      <p class="hint tiny">
+        Before reinstalling: press <b>Export</b> and copy the code below.
+        After reinstalling: paste it here and press <b>Restore</b>.
+      </p>
+      <textarea id="backupBox" rows="2" placeholder="Backup code appears here on Export / paste it here to Restore"></textarea>
+      <div class="filter-row">
+        <span class="saved" id="backupMsg"></span>
+        <span>
+          <button id="exportBtn" class="ghost">Export</button>
+          <button id="importBtn" class="ghost">Restore</button>
+        </span>
+      </div>
+    </details>
   </div>
 
   <div class="logwrap">

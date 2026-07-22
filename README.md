@@ -29,14 +29,19 @@ bot / shadow-banned.
   It watches a few seconds *before* liking, and never likes the same clip twice
   or a clip that's already liked.
 - **Verifies the feed is English (US).** It reads each caption and classifies it
-  as English / non-English / unknown. Likes only ever happen on
-  confirmed-English clips.
-- **Marks non-English clips "Not interested."** When a clip is clearly
-  non-English, the bot opens the video's options (long-press) and taps
-  **Not interested** so TikTok stops recommending similar videos — actively
-  steering the feed toward US / English content instead of just skipping. If the
-  feed is *still* mostly non-English after a while, it shows a warning to fix
-  your region/VPN.
+  as English / non-English / unknown (now also catching Latin-script languages
+  like Spanish, Portuguese, French, German, Indonesian, etc.). The popup shows
+  the **% of watched videos detected as English**.
+- **Skips non-English clips.** A clip classified as non-English gets only a very
+  short glance (a strong "disinterest" signal on its own) and the bot also
+  attempts to tap **Not interested** (via a touch + pointer long-press, so it
+  works on mobile Kiwi and desktop) to train the recommender away from similar
+  videos. If the feed stays mostly non-English, it warns you to fix region/VPN.
+- **Hashtag filter (watch time).** You give the extension a list of **target
+  hashtags**. Videos whose caption contains one are treated as content you care
+  about: watched **to the end**, then a **1-10s** pause before scrolling (and
+  they're eligible for a like). Every other video gets a brief **3-7 seconds**
+  glance before moving on. Leave the list empty for fully organic watching.
 - **Human touches:** occasional cursor movement, a small random pause between
   videos, and a rare scroll back up — plus it **pauses when the tab is in the
   background** (a real person isn't watching a hidden tab).
@@ -76,11 +81,13 @@ so it won't load — use the ready-made zip instead.
    You* feed is English.
 2. Open <https://www.tiktok.com/> and let the **For You** feed load. Log in.
 3. Keep that tab **in the foreground** (the warmup pauses if the tab is hidden).
-4. Click the extension icon → **Start warmup (1.5h)**.
-5. Watch the popup: time left, likes done, videos watched, the % of the feed
-   detected as English, and how many clips were marked **Not interested**. If
-   you see the orange warning, your feed is still non-English — fix your
-   region/VPN and restart.
+4. (Optional) In the popup, type your **target hashtags** (comma/space
+   separated, with or without `#`) and press **Save hashtags**. These are the
+   videos that get watched fully; everything else gets a 3-7s glance.
+5. Click the extension icon → **Start warmup (1.5h)**.
+6. Watch the popup: time left, likes done, videos watched, **English %**,
+   **skipped non-EN** count, and **target views**. If you see the orange
+   warning, your feed is still non-English — fix your region/VPN and restart.
 
 You can press **Stop** at any time.
 
@@ -91,9 +98,12 @@ adjust behavior without hunting through the logic:
 
 - `background.js` → `DEFAULTS`: `sessionMinutes` (90), `minLikes`/`maxLikes`
   (1–2), the like placement window, and the minimum gap between likes.
-- `content.js` → `CFG`: post-end delay (1–3s), random watch range, the
-  probability of "watch to end" vs "random watch", max watch time, and the
-  pre-like watch time.
+- `content.js` → `CFG`: `briefWatchMs` (3-7s glance for non-target clips),
+  `targetPostEndDelayMs` (1-10s pause after a target clip), `rejectWatchMs`
+  (how long non-English clips are glanced at before skipping), plus post-end
+  delay, random watch range, max watch time, and the pre-like watch time.
+- Language markers live in `content.js` → `EN_STOPWORDS` / `OTHER_STOPWORDS`;
+  add words there to tune English vs non-English classification.
 
 ## Files
 

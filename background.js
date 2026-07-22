@@ -122,6 +122,8 @@ async function startSession() {
     nonEnglishCount: 0,
     unknownCount: 0,
     notInterestedCount: 0,
+    skippedNonEnCount: 0,
+    targetViewsCount: 0,
     status: "Starting...",
     warning: "",
     lastUpdate: now

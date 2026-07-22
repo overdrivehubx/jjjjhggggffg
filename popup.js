@@ -1,6 +1,8 @@
 // popup.js - the little control panel. Talks to the background worker and
 // polls warmup state from chrome.storage to keep the numbers live.
 
+const SETTINGS_KEY = "warmupSettings";
+
 const els = {
   dot: document.getElementById("dot"),
   status: document.getElementById("status"),
@@ -9,7 +11,11 @@ const els = {
   likes: document.getElementById("likes"),
   videos: document.getElementById("videos"),
   english: document.getElementById("english"),
-  notInterested: document.getElementById("notInterested"),
+  skipped: document.getElementById("skipped"),
+  targets: document.getElementById("targets"),
+  tags: document.getElementById("tags"),
+  saved: document.getElementById("saved"),
+  saveBtn: document.getElementById("saveBtn"),
   startBtn: document.getElementById("startBtn"),
   stopBtn: document.getElementById("stopBtn")
 };
@@ -22,10 +28,51 @@ function fmtDuration(ms) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+// ---- Callback-wrapped storage (works on Kiwi's older Chromium too) ----
+function storageGet(key) {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.get(key, (d) => { void chrome.runtime.lastError; resolve(d || {}); });
+    } catch (e) { resolve({}); }
+  });
+}
+function storageSet(obj) {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.set(obj, () => { void chrome.runtime.lastError; resolve(); });
+    } catch (e) { resolve(); }
+  });
+}
+
 function send(type) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type }, (res) => resolve(res));
+    chrome.runtime.sendMessage({ type }, (res) => { void chrome.runtime.lastError; resolve(res); });
   });
+}
+
+// ---- Hashtag settings ----
+function parseTags(raw) {
+  return (raw || "")
+    .split(/[\s,]+/)
+    .map((t) => t.toLowerCase().replace(/^#/, "").trim())
+    .filter(Boolean);
+}
+
+async function loadSettings() {
+  const data = await storageGet(SETTINGS_KEY);
+  const s = data[SETTINGS_KEY] || {};
+  const tags = Array.isArray(s.targetHashtags) ? s.targetHashtags : [];
+  els.tags.value = tags.join(", ");
+}
+
+async function saveSettings() {
+  const targetHashtags = parseTags(els.tags.value);
+  await storageSet({ [SETTINGS_KEY]: { targetHashtags } });
+  els.tags.value = targetHashtags.join(", ");
+  els.saved.textContent = targetHashtags.length
+    ? `Saved ${targetHashtags.length} hashtag(s)`
+    : "Saved (organic mode)";
+  setTimeout(() => { els.saved.textContent = ""; }, 2500);
 }
 
 function render(state) {
@@ -41,7 +88,8 @@ function render(state) {
     els.likes.textContent = "-";
     els.videos.textContent = "0";
     els.english.textContent = "-";
-    els.notInterested.textContent = "0";
+    els.skipped.textContent = "0";
+    els.targets.textContent = "0";
     els.warning.classList.add("hidden");
     return;
   }
@@ -53,17 +101,18 @@ function render(state) {
     ? fmtDuration(state.endTime - Date.now())
     : (state.endedAt ? "done" : "-");
 
-  els.likes.textContent =
-    `${state.likesDone || 0} / ${state.likesPlanned || 0}`;
+  els.likes.textContent = `${state.likesDone || 0} / ${state.likesPlanned || 0}`;
   els.videos.textContent = state.videosWatched || 0;
 
+  // English % of all videos watched.
+  const watched = state.videosWatched || 0;
   const en = state.englishCount || 0;
-  const other = state.nonEnglishCount || 0;
-  const judged = en + other;
-  els.english.textContent = judged > 0
-    ? `${Math.round((en / judged) * 100)}%`
+  els.english.textContent = watched > 0
+    ? `${Math.round((en / watched) * 100)}%`
     : "-";
-  els.notInterested.textContent = state.notInterestedCount || 0;
+
+  els.skipped.textContent = state.skippedNonEnCount || 0;
+  els.targets.textContent = state.targetViewsCount || 0;
 
   if (state.warning) {
     els.warning.textContent = state.warning;
@@ -78,8 +127,12 @@ async function refresh() {
   render(res && res.state);
 }
 
+els.saveBtn.addEventListener("click", saveSettings);
+els.tags.addEventListener("blur", saveSettings);
+
 els.startBtn.addEventListener("click", async () => {
   els.startBtn.disabled = true;
+  await saveSettings();     // make sure the latest hashtags are stored first
   await send("START");
   els.startBtn.disabled = false;
   refresh();
@@ -92,4 +145,5 @@ els.stopBtn.addEventListener("click", async () => {
 
 // Live updates while the popup is open.
 setInterval(refresh, 1000);
+loadSettings();
 refresh();

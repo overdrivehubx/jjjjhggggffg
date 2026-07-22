@@ -29,12 +29,27 @@
       <span class="value" id="videos">0</span>
     </div>
     <div class="cell">
-      <span class="label">English feed</span>
+      <span class="label">English %</span>
       <span class="value" id="english">-</span>
     </div>
     <div class="cell">
-      <span class="label">Not interested</span>
-      <span class="value" id="notInterested">0</span>
+      <span class="label">Skipped non-EN</span>
+      <span class="value" id="skipped">0</span>
+    </div>
+    <div class="cell">
+      <span class="label">Target views</span>
+      <span class="value" id="targets">0</span>
+    </div>
+  </div>
+
+  <div class="filter">
+    <label class="filter-label" for="tags">
+      Target hashtags <span class="muted">(watched fully; others get a 3-7s glance)</span>
+    </label>
+    <textarea id="tags" rows="2" placeholder="e.g. fyp, comedy, nba, cooking"></textarea>
+    <div class="filter-row">
+      <span class="saved" id="saved"></span>
+      <button id="saveBtn" class="ghost">Save hashtags</button>
     </div>
   </div>
 
@@ -46,6 +61,7 @@
   <p class="hint" id="hint">
     Open the TikTok <b>For You</b> feed in a tab, keep it in the foreground,
     then start. Make sure your region / IP is United States for an English feed.
+    Leave hashtags empty for organic watching.
   </p>
 
   <script src="popup.js"></script>

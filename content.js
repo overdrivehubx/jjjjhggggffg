@@ -23,6 +23,13 @@
     interVideoPauseMs: [400, 1800],
     // When we like, watch at least this much of the clip first (feels human).
     preLikeWatchMs: [4000, 12000],
+    // Non-target clips (no selected hashtag): a quick "just browsing" glance.
+    briefWatchMs: [3000, 7000],
+    // After a target-hashtag clip finishes, wait this long before scrolling.
+    targetPostEndDelayMs: [1000, 10000],
+    // Non-English clips: watch only briefly, then skip (a strong "disinterest"
+    // signal on its own), while also attempting "Not interested".
+    rejectWatchMs: [1000, 2500],
     // How close to the scheduled like time we consider "due" (ms).
     likeGraceMs: 4 * 60 * 1000,
     // Occasionally (rarely) scroll back up one, like a real person.
@@ -79,13 +86,46 @@
     await patchState({ status, ...(extra || {}) });
   }
 
+  // User settings (persisted separately from the live session state).
+  const SETTINGS_KEY = "warmupSettings";
+  async function getSettings() {
+    const data = await storageGet(SETTINGS_KEY);
+    const s = data[SETTINGS_KEY] || {};
+    return {
+      targetHashtags: Array.isArray(s.targetHashtags)
+        ? s.targetHashtags.map((h) => String(h).toLowerCase().replace(/^#/, "").trim()).filter(Boolean)
+        : []
+    };
+  }
+
   // ---- Language detection (is this a US / English feed?) ------------------
-  const EN_STOPWORDS = [
+  const EN_STOPWORDS = new Set([
     "the", "and", "you", "this", "for", "that", "with", "your", "are", "was",
     "have", "not", "but", "all", "out", "get", "like", "love", "when", "what",
     "just", "how", "why", "who", "she", "his", "her", "they", "them", "were",
-    "here", "there", "about", "from", "will", "one", "day", "guys", "video"
-  ];
+    "here", "there", "about", "from", "will", "one", "day", "guys", "video",
+    "girl", "make", "best", "new", "check", "watch", "part", "story", "now"
+  ]);
+
+  // Common markers of *other* Latin-script languages (es/pt/fr/de/it/etc.) so
+  // Spanish/Portuguese/French captions are classified as non-English too.
+  const OTHER_STOPWORDS = new Set([
+    // Spanish
+    "que", "los", "las", "con", "por", "para", "una", "este", "esta", "muy",
+    "mas", "pero", "como", "esto", "eres", "tienes", "hola", "gracias", "amor",
+    // Portuguese
+    "voce", "nao", "uma", "isso", "muito", "seu", "sua", "obrigado", "gente",
+    // French
+    "les", "des", "une", "pour", "avec", "vous", "est", "pas", "plus", "tout",
+    "je", "ne", "moi", "toi", "bonjour", "merci",
+    // German
+    "und", "ich", "nicht", "das", "ist", "mit", "ein", "auch", "sehr", "aber",
+    // Italian
+    "che", "non", "per", "con", "una", "sono", "piu", "come", "questo", "ciao",
+    // Indonesian / Malay / Tagalog (very common on TikTok)
+    "yang", "dan", "ini", "itu", "aku", "kamu", "tidak", "saya", "ang", "nang",
+    "mga", "ako", "mahal", "banget"
+  ]);
 
   // Returns "en" | "other" | "unknown"
   function detectLanguage(text) {
@@ -97,27 +137,42 @@
       .replace(/[#@][\w\u00C0-\uFFFF]+/g, " ");
 
     const latin = (cleaned.match(/[A-Za-z]/g) || []).length;
-    // Common non-Latin scripts: Cyrillic, Arabic, Hebrew, CJK, Hiragana/
-    // Katakana, Hangul, Thai, Devanagari.
+    // Non-Latin scripts: Cyrillic, Arabic, Hebrew, CJK, Hiragana/Katakana,
+    // Hangul, Thai, Devanagari.
     const nonLatin = (cleaned.match(
       /[\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F\u0900-\u097F]/g
     ) || []).length;
+    // Latin letters carrying diacritics strongly suggest a non-English language.
+    const accented = (cleaned.match(/[\u00C0-\u024F]/g) || []).length;
 
     const letters = latin + nonLatin;
     if (letters < 3) return "unknown"; // too little text to judge
 
     // Strong presence of a non-Latin script => not an English feed.
-    if (nonLatin > 0 && nonLatin / letters > 0.25) return "other";
+    if (nonLatin > 0 && nonLatin / letters > 0.2) return "other";
 
-    // Mostly Latin - confirm it actually looks like English words.
-    const words = cleaned.toLowerCase().match(/[a-z']+/g) || [];
-    const hits = words.filter((w) => EN_STOPWORDS.includes(w)).length;
-    if (latin / letters > 0.7) {
-      if (hits >= 1 || words.length <= 3) return "en";
-      // Latin but no English markers (could be es/fr/pt/etc.).
-      return "unknown";
+    // Score Latin text: English markers vs other-language markers.
+    const words = cleaned.toLowerCase().match(/[a-z\u00C0-\u024F']+/g) || [];
+    let enHits = 0, otherHits = 0;
+    for (const w of words) {
+      if (EN_STOPWORDS.has(w)) enHits++;
+      if (OTHER_STOPWORDS.has(w.replace(/[\u00C0-\u024F]/g, ""))) otherHits++;
     }
+    if (accented >= 2) otherHits++; // accents lean non-English
+
+    if (otherHits > enHits && otherHits >= 1) return "other";
+    if (enHits >= 1 && enHits >= otherHits) return "en";
+    // Latin, but no strong signal either way.
     return "unknown";
+  }
+
+  // Extract hashtags (lowercased, no leading '#') from a caption.
+  function extractHashtags(text) {
+    const out = [];
+    const re = /#([A-Za-z0-9_\u00C0-\uFFFF]+)/g;
+    let m;
+    while ((m = re.exec(text || "")) !== null) out.push(m[1].toLowerCase());
+    return out;
   }
 
   // ---- DOM helpers --------------------------------------------------------
@@ -287,7 +342,9 @@
     /(not interested|no me interesa|n[a\u00E3]o (me )?interess|pas int[\u00E9e]ress|kein interesse|\u043D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0443\u0435\u0442|\u043D\u0435 \u0446\u0456\u043A\u0430\u0432\u0438\u0442\u044C|\u4E0D\u611F\u5174\u8DA3|\u4E0D\u611F\u8208\u8DA3|\u8208\u5473\u304C\u306A\u3044|\uAD00\uC2EC\s*\uC5C6\uC74C|\u0E44\u0E21\u0E48\u0E2A\u0E19\u0E43\u0E08)/i;
 
   // Open the per-video options popover via a long-press on the video, which is
-  // how TikTok web exposes "Not interested" / "Report".
+  // how TikTok exposes "Not interested" / "Report". On mobile (Kiwi) the app
+  // listens to *touch* events; on desktop it's pointer/mouse. We fire both so
+  // the same code path works either way.
   async function openVideoMenu() {
     const v = activeVideo();
     const target = v ? (v.closest("div") || v) : null;
@@ -295,16 +352,38 @@
     const r = target.getBoundingClientRect();
     const cx = Math.round(r.left + r.width / 2);
     const cy = Math.round(r.top + r.height / 2);
+
+    // --- Touch long-press (mobile) ---
+    let touch = null;
+    try {
+      touch = new Touch({ identifier: Date.now() % 100000, target, clientX: cx, clientY: cy,
+        pageX: cx, pageY: cy, radiusX: 8, radiusY: 8, force: 1 });
+    } catch (e) { touch = null; }
+    const touchInit = touch
+      ? { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }
+      : null;
+    if (touchInit) {
+      try { target.dispatchEvent(new TouchEvent("touchstart", touchInit)); } catch (e) {}
+    }
+
+    // --- Pointer/mouse long-press (desktop) ---
     const base = {
       bubbles: true, cancelable: true, clientX: cx, clientY: cy,
-      pointerId: 1, button: 0, buttons: 1, isPrimary: true, pointerType: "mouse"
+      pointerId: 1, button: 0, buttons: 1, isPrimary: true, pointerType: "touch"
     };
     try { target.dispatchEvent(new PointerEvent("pointerdown", base)); } catch (e) {}
     target.dispatchEvent(new MouseEvent("mousedown", base));
-    await sleep(rnd(680, 950)); // hold long enough to trigger the long-press
+
+    await sleep(rnd(700, 1000)); // hold long enough to trigger the long-press
+
+    if (touchInit) {
+      const endInit = { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [touch] };
+      try { target.dispatchEvent(new TouchEvent("touchend", endInit)); } catch (e) {}
+    }
     try { target.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0 })); } catch (e) {}
     target.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0 }));
-    await sleep(rnd(350, 650));
+
+    await sleep(rnd(350, 700));
     return true;
   }
 
@@ -372,9 +451,10 @@
     return !!activeVideo();
   }
 
-  async function maybeLike(state, lang) {
-    // Only ever like on a confirmed English clip.
-    if (lang !== "en") return false;
+  async function maybeLike(state, canLike) {
+    // Only ever like clips we're happy to engage with (English, or a target
+    // hashtag we deliberately chose).
+    if (!canLike) return false;
     if (state.likesDone >= state.likesPlanned) return false;
 
     const now = Date.now();
@@ -450,9 +530,13 @@
         humanMouseJiggle();
 
         // --- Read + classify the current video ---
+        const settings = await getSettings();
         const video = activeVideo();
         const desc = activeDescription();
         const lang = detectLanguage(desc);
+        const tags = extractHashtags(desc);
+        const isTarget = settings.targetHashtags.length > 0 &&
+          tags.some((t) => settings.targetHashtags.includes(t));
 
         const cur = await getState();
         const patch = { videosWatched: (cur.videosWatched || 0) + 1 };
@@ -460,22 +544,26 @@
         else if (lang === "other") patch.nonEnglishCount = (cur.nonEnglishCount || 0) + 1;
         else patch.unknownCount = (cur.unknownCount || 0) + 1;
 
-        // Surface a warning if the feed clearly isn't US / English.
+        // Surface a warning if the feed stays non-English.
         const en = patch.englishCount || cur.englishCount || 0;
         const other = patch.nonEnglishCount || cur.nonEnglishCount || 0;
         const totalJudged = en + other;
         if (totalJudged >= 8 && other / totalJudged > 0.5) {
-          patch.warning = "Feed still isn't US / English despite marking clips 'Not interested'. Set your region/IP to the United States (VPN) and restart.";
+          patch.warning = "Feed is still mostly non-English. Set your region/IP to the United States (VPN) and restart for an English feed.";
         } else if (totalJudged >= 8) {
           patch.warning = "";
         }
         await patchState(patch);
 
-        // --- Non-English clip -> mark "Not interested" and move on ---
-        // This trains the recommender to stop showing similar (non-EN) videos.
+        // ================= Decision =================
+        // 1) Non-English  -> "Not interested" + quick skip (train the feed EN).
+        // 2) Target tag   -> watch fully, then wait 1-10s (deliberate warm-up).
+        // 3) Everything else (English / unknown) -> brief 3-7s glance.
+
+        // --- 1) Non-English clip: reject it ---
         if (lang === "other") {
-          await setStatus("Non-English clip -> marking 'Not interested'");
-          await sleep(pick([1200, 3000])); // brief, human-ish pause before acting
+          await setStatus("Non-English -> Not interested");
+          await sleep(pick([900, 2200])); // brief human pause before acting
           if (stopRequested) break;
 
           const beforeSrc = video ? (video.currentSrc || video.src) : "";
@@ -483,37 +571,48 @@
           const c = await getState();
           await patchState({
             notInterestedCount: (c.notInterestedCount || 0) + (ok ? 1 : 0),
-            status: ok
-              ? "Marked 'Not interested' (non-English)"
-              : "Couldn't find 'Not interested' - skipping clip"
+            skippedNonEnCount: (c.skippedNonEnCount || 0) + 1,
+            status: ok ? "Marked 'Not interested'" : "Skipped non-English clip"
           });
 
           await sleep(pick(CFG.interVideoPauseMs));
-          // TikTok usually auto-advances after "Not interested"; only scroll if
-          // it didn't actually move on.
           const after = activeVideo();
           const afterSrc = after ? (after.currentSrc || after.src) : "";
-          if (!ok || !afterSrc || afterSrc === beforeSrc) {
-            await goToNext("down");
-          }
-          continue; // don't watch/like a clip we just rejected
+          if (!afterSrc || afterSrc === beforeSrc) await goToNext("down");
+          continue; // don't watch/like a clip we rejected
         }
 
+        // --- Like handling (English clips, or a chosen target hashtag) ---
         const freshState = await getState();
-        await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);
-
-        // --- Maybe drop a like (English feeds only) ---
-        await maybeLike(freshState, lang);
+        await maybeLike(freshState, lang === "en" || isTarget);
         if (stopRequested) break;
 
-        // --- Decide how long to watch, then scroll on ---
-        const useEnd = Math.random() < CFG.waitForEndProbability;
-        if (useEnd) {
+        // --- 2) Target hashtag: watch fully, then a 1-10s pause ---
+        if (isTarget) {
+          const c = await getState();
+          await patchState({
+            targetViewsCount: (c.targetViewsCount || 0) + 1,
+            status: "Target hashtag - watching fully"
+          });
           await waitForVideoEnd(video, CFG.maxWatchMs);
           if (stopRequested) break;
-          await sleep(pick(CFG.postEndDelayMs)); // 1-3s after it ends
+          await sleep(pick(CFG.targetPostEndDelayMs)); // 1-10s after it ends
+        } else if (settings.targetHashtags.length > 0) {
+          // --- 3a) Non-target while a filter is set: brief 3-7s glance ---
+          await setStatus(`Browsing (${lang === "en" ? "EN" : "?"})`);
+          // Occasionally linger a little longer so it isn't perfectly uniform.
+          if (Math.random() < 0.1) await sleep(pick([8000, 16000]));
+          else await sleep(pick(CFG.briefWatchMs));
         } else {
-          await sleep(Math.min(pick(CFG.randomWatchMs), CFG.maxWatchMs));
+          // --- 3b) No filter configured: organic watch (end or random) ---
+          await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);
+          if (Math.random() < CFG.waitForEndProbability) {
+            await waitForVideoEnd(video, CFG.maxWatchMs);
+            if (stopRequested) break;
+            await sleep(pick(CFG.postEndDelayMs));
+          } else {
+            await sleep(Math.min(pick(CFG.randomWatchMs), CFG.maxWatchMs));
+          }
         }
         if (stopRequested) break;
 

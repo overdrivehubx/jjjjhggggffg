@@ -23,13 +23,13 @@
     interVideoPauseMs: [400, 1800],
     // When we like, watch at least this much of the clip first (feels human).
     preLikeWatchMs: [4000, 12000],
-    // Non-target clips (no selected hashtag): a quick "just browsing" glance.
-    briefWatchMs: [3000, 7000],
+    // Non-target clips (no selected hashtag): quick 2-5s glance, biased low.
+    briefWatchMs: [2000, 5000],
     // After a target-hashtag clip finishes, wait this long before scrolling.
     targetPostEndDelayMs: [1000, 10000],
-    // Non-English clips: watch only briefly, then skip (a strong "disinterest"
-    // signal on its own), while also attempting "Not interested".
-    rejectWatchMs: [1000, 2500],
+    // Non-English clips: 1-2s glance then skip (a strong "disinterest" signal
+    // on its own), while also attempting "Not interested".
+    rejectWatchMs: [1000, 2000],
     // How close to the scheduled like time we consider "due" (ms).
     likeGraceMs: 4 * 60 * 1000,
     // Occasionally (rarely) scroll back up one, like a real person.
@@ -37,9 +37,14 @@
   };
 
   // ---- Small utilities ----------------------------------------------------
+  // rnd returns a continuous (fractional-millisecond) value, so every delay is
+  // a different odd number - never a round, robotic figure.
   const rnd = (min, max) => min + Math.random() * (max - min);
   const rndInt = (min, max) => Math.floor(rnd(min, max + 1));
   const pick = (range) => rnd(range[0], range[1]);
+  // Biased toward the low end (power > 1 => closer to min more often).
+  const pickLow = (range, power) =>
+    range[0] + (range[1] - range[0]) * Math.pow(Math.random(), power || 1.8);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   let running = false;      // is our loop currently executing
@@ -196,20 +201,56 @@
     return best;
   }
 
-  // The description/caption nearest the viewport center.
-  function activeDescription() {
-    const nodes = Array.from(document.querySelectorAll(
-      '[data-e2e="video-desc"],[data-e2e="browse-video-desc"],[data-e2e="search-card-desc"]'
-    ));
+  // Return the innerText of the on-screen element matching `selector` whose
+  // center is closest to the middle of the viewport (i.e. the active video).
+  function nearestText(selector) {
+    const nodes = Array.from(document.querySelectorAll(selector));
     const center = vh() / 2;
     let best = null, bestDist = Infinity;
     for (const n of nodes) {
       const r = n.getBoundingClientRect();
-      if (r.height === 0) continue;
+      if (r.height === 0 || r.width === 0) continue;
+      // Must be roughly in view (skip off-screen items in the virtualized feed).
+      if (r.bottom < 0 || r.top > vh()) continue;
       const d = Math.abs((r.top + r.bottom) / 2 - center);
       if (d < bestDist) { bestDist = d; best = n; }
     }
     return best ? (best.innerText || "").trim() : "";
+  }
+
+  // The description/caption nearest the viewport center.
+  function activeDescription() {
+    return nearestText(
+      '[data-e2e="video-desc"],[data-e2e="browse-video-desc"],[data-e2e="search-card-desc"]'
+    );
+  }
+
+  // The creator's handle / display name for the active video.
+  function activeAuthorText() {
+    return [
+      nearestText('[data-e2e="video-author-uniqueid"],[data-e2e="browse-username"]'),
+      nearestText('[data-e2e="video-author-nickname"],[data-e2e="browse-nickname"]')
+    ].filter(Boolean).join(" ");
+  }
+
+  // Text rendered ON the video: auto-captions/subtitles and text stickers that
+  // TikTok draws as DOM elements over the player. (Text burned into the video
+  // pixels can't be read without OCR, so it isn't covered here.)
+  function activeOverlayText() {
+    return nearestText([
+      '[data-e2e="video-caption"]',
+      '[class*="Caption"]', '[class*="caption"]',
+      '[class*="Subtitle"]', '[class*="subtitle"]',
+      '[class*="StickerText"]', '[class*="TextSticker"]', '[class*="text-sticker"]'
+    ].join(","));
+  }
+
+  // Everything textual we can associate with the active clip: caption, author,
+  // and any on-screen overlay/subtitle text - used for the language check so a
+  // non-English clip is caught even when its hashtags happen to be English.
+  function activeText() {
+    return [activeDescription(), activeAuthorText(), activeOverlayText()]
+      .filter(Boolean).join("  ");
   }
 
   // The like button for the video currently in view.
@@ -533,7 +574,10 @@
         const settings = await getSettings();
         const video = activeVideo();
         const desc = activeDescription();
-        const lang = detectLanguage(desc);
+        // Classify language from ALL on-screen text (caption + author +
+        // overlay/subtitle), not just hashtags, so a non-English clip is caught
+        // even when its hashtags are English.
+        const lang = detectLanguage(activeText());
         const tags = extractHashtags(desc);
         const isTarget = settings.targetHashtags.length > 0 &&
           tags.some((t) => settings.targetHashtags.includes(t));
@@ -556,18 +600,18 @@
         await patchState(patch);
 
         // ================= Decision =================
-        // 1) Non-English  -> "Not interested" + quick skip (train the feed EN).
+        // 1) Non-English  -> 1-2s glance, "Not interested", skip (train EN feed).
         // 2) Target tag   -> watch fully, then wait 1-10s (deliberate warm-up).
-        // 3) Everything else (English / unknown) -> brief 3-7s glance.
+        // 3) Everything else (English / unknown) -> brief 2-5s glance.
 
-        // --- 1) Non-English clip: reject it ---
+        // --- 1) Non-English clip: glance ~1-2s, reject, skip ---
         if (lang === "other") {
-          await setStatus("Non-English -> Not interested");
-          await sleep(pick([900, 2200])); // brief human pause before acting
+          await setStatus("Non-English -> skipping");
+          await sleep(pick(CFG.rejectWatchMs)); // 1-2s glance (fractional ms)
           if (stopRequested) break;
 
           const beforeSrc = video ? (video.currentSrc || video.src) : "";
-          const ok = await markNotInterested();
+          const ok = await markNotInterested(); // best-effort; may auto-advance
           const c = await getState();
           await patchState({
             notInterestedCount: (c.notInterestedCount || 0) + (ok ? 1 : 0),
@@ -575,7 +619,7 @@
             status: ok ? "Marked 'Not interested'" : "Skipped non-English clip"
           });
 
-          await sleep(pick(CFG.interVideoPauseMs));
+          await sleep(pick([180, 620])); // tiny, jittery pause
           const after = activeVideo();
           const afterSrc = after ? (after.currentSrc || after.src) : "";
           if (!afterSrc || afterSrc === beforeSrc) await goToNext("down");
@@ -598,11 +642,11 @@
           if (stopRequested) break;
           await sleep(pick(CFG.targetPostEndDelayMs)); // 1-10s after it ends
         } else if (settings.targetHashtags.length > 0) {
-          // --- 3a) Non-target while a filter is set: brief 3-7s glance ---
+          // --- 3a) Non-target while a filter is set: brief 2-5s glance,
+          // biased toward the low end, with occasional human lingering. ---
           await setStatus(`Browsing (${lang === "en" ? "EN" : "?"})`);
-          // Occasionally linger a little longer so it isn't perfectly uniform.
-          if (Math.random() < 0.1) await sleep(pick([8000, 16000]));
-          else await sleep(pick(CFG.briefWatchMs));
+          if (Math.random() < 0.1) await sleep(pick([7000, 15000]));
+          else await sleep(pickLow(CFG.briefWatchMs)); // ~closer to 2s
         } else {
           // --- 3b) No filter configured: organic watch (end or random) ---
           await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);

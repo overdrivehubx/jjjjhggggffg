@@ -14,6 +14,7 @@ const els = {
   skipped: document.getElementById("skipped"),
   targets: document.getElementById("targets"),
   tags: document.getElementById("tags"),
+  likesInput: document.getElementById("likesInput"),
   saved: document.getElementById("saved"),
   saveBtn: document.getElementById("saveBtn"),
   startBtn: document.getElementById("startBtn"),
@@ -58,20 +59,29 @@ function parseTags(raw) {
     .filter(Boolean);
 }
 
+function clampLikes(v) {
+  let n = parseInt(v, 10);
+  if (!isFinite(n) || n < 0) n = 0;
+  if (n > 50) n = 50;
+  return n;
+}
+
 async function loadSettings() {
   const data = await storageGet(SETTINGS_KEY);
   const s = data[SETTINGS_KEY] || {};
   const tags = Array.isArray(s.targetHashtags) ? s.targetHashtags : [];
   els.tags.value = tags.join(", ");
+  els.likesInput.value = typeof s.likesPerSession === "number" ? s.likesPerSession : 2;
 }
 
 async function saveSettings() {
   const targetHashtags = parseTags(els.tags.value);
-  await storageSet({ [SETTINGS_KEY]: { targetHashtags } });
+  const likesPerSession = clampLikes(els.likesInput.value);
+  await storageSet({ [SETTINGS_KEY]: { targetHashtags, likesPerSession } });
   els.tags.value = targetHashtags.join(", ");
-  els.saved.textContent = targetHashtags.length
-    ? `Saved ${targetHashtags.length} hashtag(s)`
-    : "Saved (organic mode)";
+  els.likesInput.value = likesPerSession;
+  els.saved.textContent =
+    `Saved: ${likesPerSession} like(s), ${targetHashtags.length} hashtag(s)`;
   setTimeout(() => { els.saved.textContent = ""; }, 2500);
 }
 
@@ -129,6 +139,7 @@ async function refresh() {
 
 els.saveBtn.addEventListener("click", saveSettings);
 els.tags.addEventListener("blur", saveSettings);
+els.likesInput.addEventListener("change", saveSettings);
 
 els.startBtn.addEventListener("click", async () => {
   els.startBtn.disabled = true;

@@ -24,24 +24,32 @@ bot / shadow-banned.
   picks one of two strategies:
   1. **Watch to the end**, then wait **1–3 seconds**, then scroll on; or
   2. **Watch a random amount of time** (~7–42s) and scroll on.
-- **Likes only 1–2 videos** across the whole session, at randomized times
-  (never at the very start or very end, and with a minimum gap between the two).
-  It watches a few seconds *before* liking, and never likes the same clip twice
-  or a clip that's already liked.
+- **Likes a number of videos you choose** across the whole session (set it in
+  the popup — default 2; 0 disables liking), at randomized times spread over the
+  session (never at the very start or very end, spaced apart). It watches a few
+  seconds *before* liking, and never likes the same clip twice or one that's
+  already liked.
 - **Verifies the feed is English (US).** It reads each caption and classifies it
   as English / non-English / unknown (now also catching Latin-script languages
   like Spanish, Portuguese, French, German, Indonesian, etc.). The popup shows
   the **% of watched videos detected as English**.
-- **Skips non-English clips.** A clip classified as non-English gets only a very
-  short glance (a strong "disinterest" signal on its own) and the bot also
-  attempts to tap **Not interested** (via a touch + pointer long-press, so it
-  works on mobile Kiwi and desktop) to train the recommender away from similar
-  videos. If the feed stays mostly non-English, it warns you to fix region/VPN.
+- **Skips non-English clips after ~1-2s.** Language is judged from **all
+  on-screen text** — caption, author handle, and any DOM overlay/subtitle text —
+  not just hashtags, so a non-English clip is caught even when its hashtags are
+  English. Such a clip gets only a ~1-2 second glance (a strong "disinterest"
+  signal on its own) and the bot also attempts to tap **Not interested** (via a
+  touch + pointer long-press, so it works on mobile Kiwi and desktop). If the
+  feed stays mostly non-English, it warns you to fix region/VPN.
+  *(Text burned into the video pixels can't be read without OCR, which isn't
+  practical in a lightweight mobile extension, so that specific case relies on
+  the short-watch skip rather than reading the letters.)*
 - **Hashtag filter (watch time).** You give the extension a list of **target
   hashtags**. Videos whose caption contains one are treated as content you care
   about: watched **to the end**, then a **1-10s** pause before scrolling (and
-  they're eligible for a like). Every other video gets a brief **3-7 seconds**
-  glance before moving on. Leave the list empty for fully organic watching.
+  they're eligible for a like). Every other (English/neutral) video gets a brief
+  **2-5 second** glance (biased toward ~2s) before moving on. Leave the list
+  empty for fully organic watching. Every delay uses fractional-millisecond
+  randomness so nothing lands on a round, robotic number.
 - **Human touches:** occasional cursor movement, a small random pause between
   videos, and a rare scroll back up — plus it **pauses when the tab is in the
   background** (a real person isn't watching a hidden tab).

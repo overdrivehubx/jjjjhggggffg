@@ -62,15 +62,20 @@ function rand(min, max) {
   return min + Math.random() * (max - min);
 }
 
-// Pick 1 or 2 likes and spread them across the session as absolute timestamps.
-function scheduleLikes(startTime, endTime) {
+// Spread `count` likes across the session as absolute timestamps. Works for
+// any count (0 => none). Keeps a minimum gap when it fits, otherwise packs
+// them evenly across the like window.
+function scheduleLikes(startTime, endTime, count) {
+  if (!count || count < 1) return [];
   const span = endTime - startTime;
-  const count = Math.random() < 0.5 ? DEFAULTS.minLikes : DEFAULTS.maxLikes;
   const [lo, hi] = DEFAULTS.likeWindow;
-  const minGap = DEFAULTS.minLikeGapMinutes * 60 * 1000;
+  // Shrink the required gap so lots of likes still fit in the window.
+  const windowMs = (hi - lo) * span;
+  const desiredGap = DEFAULTS.minLikeGapMinutes * 60 * 1000;
+  const minGap = Math.min(desiredGap, (windowMs / (count + 1)) * 0.6);
 
   let times = [];
-  for (let attempt = 0; attempt < 40 && times.length < count; attempt++) {
+  for (let attempt = 0; attempt < 60 && times.length < count; attempt++) {
     const candidates = [];
     for (let i = 0; i < count; i++) {
       candidates.push(startTime + rand(lo, hi) * span);
@@ -82,14 +87,25 @@ function scheduleLikes(startTime, endTime) {
     }
     if (ok) times = candidates;
   }
-  // Fallback if spacing could never be satisfied (very short sessions).
+  // Fallback: evenly spaced across the window (with a little jitter).
   if (times.length < count) {
     times = [];
     for (let i = 0; i < count; i++) {
-      times.push(startTime + (lo + (hi - lo) * (i + 1) / (count + 1)) * span);
+      const base = lo + (hi - lo) * (i + 1) / (count + 1);
+      const jitter = (hi - lo) * 0.04 * (Math.random() - 0.5);
+      times.push(startTime + (base + jitter) * span);
     }
   }
   return times.map((t) => ({ at: Math.round(t), fired: false }));
+}
+
+// How many likes to schedule: the user's chosen number if set, else random 1-2.
+function resolveLikeCount(settings) {
+  const n = settings && settings.likesPerSession;
+  if (typeof n === "number" && isFinite(n) && n >= 0) {
+    return Math.min(Math.round(n), 50); // sane cap
+  }
+  return Math.random() < 0.5 ? DEFAULTS.minLikes : DEFAULTS.maxLikes;
 }
 
 async function getState() {
@@ -104,10 +120,17 @@ async function setState(patch) {
   return next;
 }
 
+async function getSettings() {
+  const data = await storageGet("warmupSettings");
+  return data.warmupSettings || {};
+}
+
 async function startSession() {
   const now = Date.now();
   const endTime = now + DEFAULTS.sessionMinutes * 60 * 1000;
-  const likeSchedule = scheduleLikes(now, endTime);
+  const settings = await getSettings();
+  const likeCount = resolveLikeCount(settings);
+  const likeSchedule = scheduleLikes(now, endTime, likeCount);
 
   const state = {
     active: true,

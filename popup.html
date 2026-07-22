@@ -43,13 +43,18 @@
   </div>
 
   <div class="filter">
+    <div class="likes-row">
+      <label class="filter-label" for="likesInput">Likes per 1.5h</label>
+      <input id="likesInput" type="number" min="0" max="50" step="1" value="2" />
+    </div>
+
     <label class="filter-label" for="tags">
-      Target hashtags <span class="muted">(watched fully; others get a 3-7s glance)</span>
+      Target hashtags <span class="muted">(watched fully; others get a 2-5s glance)</span>
     </label>
     <textarea id="tags" rows="2" placeholder="e.g. fyp, comedy, nba, cooking"></textarea>
     <div class="filter-row">
       <span class="saved" id="saved"></span>
-      <button id="saveBtn" class="ghost">Save hashtags</button>
+      <button id="saveBtn" class="ghost">Save settings</button>
     </div>
   </div>
 

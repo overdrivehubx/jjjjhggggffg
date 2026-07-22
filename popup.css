@@ -92,6 +92,27 @@ h1 {
 }
 .filter-label .muted { color: #7c7c86; }
 
+.likes-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+input#likesInput {
+  width: 64px;
+  text-align: center;
+  background: #191920;
+  border: 1px solid #26262f;
+  border-radius: 8px;
+  color: #f4f4f6;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 8px;
+  font-family: inherit;
+}
+input#likesInput:focus { outline: none; border-color: #fe2c55; }
+
 textarea#tags {
   width: 100%;
   resize: vertical;

@@ -1,4 +1,4 @@
-// popup.js — the little control panel. Talks to the background worker and
+// popup.js - the little control panel. Talks to the background worker and
 // polls warmup state from chrome.storage to keep the numbers live.
 
 const els = {
@@ -36,22 +36,22 @@ function render(state) {
 
   if (!state) {
     els.dot.className = "dot idle";
-    els.status.textContent = "Idle — not started yet";
-    els.timeLeft.textContent = "—";
-    els.likes.textContent = "—";
+    els.status.textContent = "Idle - not started yet";
+    els.timeLeft.textContent = "-";
+    els.likes.textContent = "-";
     els.videos.textContent = "0";
-    els.english.textContent = "—";
+    els.english.textContent = "-";
     els.notInterested.textContent = "0";
     els.warning.classList.add("hidden");
     return;
   }
 
   els.dot.className = "dot " + (active ? "active" : "done");
-  els.status.textContent = state.status || (active ? "Running…" : "Idle");
+  els.status.textContent = state.status || (active ? "Running..." : "Idle");
 
   els.timeLeft.textContent = active
     ? fmtDuration(state.endTime - Date.now())
-    : (state.endedAt ? "done" : "—");
+    : (state.endedAt ? "done" : "-");
 
   els.likes.textContent =
     `${state.likesDone || 0} / ${state.likesPlanned || 0}`;
@@ -62,7 +62,7 @@ function render(state) {
   const judged = en + other;
   els.english.textContent = judged > 0
     ? `${Math.round((en / judged) * 100)}%`
-    : "—";
+    : "-";
   els.notInterested.textContent = state.notInterestedCount || 0;
 
   if (state.warning) {

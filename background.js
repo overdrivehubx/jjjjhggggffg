@@ -1,4 +1,4 @@
-// background.js — service worker.
+// background.js - service worker.
 // Owns the warmup session lifecycle: start/stop, the hard 90-minute stop,
 // and the schedule of when the 1-2 likes are allowed to happen.
 // The actual DOM interaction lives in content.js.
@@ -122,7 +122,7 @@ async function startSession() {
     nonEnglishCount: 0,
     unknownCount: 0,
     notInterestedCount: 0,
-    status: "Starting…",
+    status: "Starting...",
     warning: "",
     lastUpdate: now
   };

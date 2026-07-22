@@ -1,4 +1,4 @@
-// content.js — runs on tiktok.com.
+// content.js - runs on tiktok.com.
 // This is the part that actually behaves like a human: it watches the active
 // video for a natural amount of time, occasionally likes (respecting the
 // schedule set by the background worker), checks that the feed is US / English,
@@ -90,17 +90,17 @@
   // Returns "en" | "other" | "unknown"
   function detectLanguage(text) {
     if (!text) return "unknown";
-    // Drop urls, mentions and hashtags — hashtags are often English even on
+    // Drop urls, mentions and hashtags - hashtags are often English even on
     // non-English content and would bias the result.
     const cleaned = text
       .replace(/https?:\/\/\S+/g, " ")
-      .replace(/[#@][\wÀ-￿]+/g, " ");
+      .replace(/[#@][\w\u00C0-\uFFFF]+/g, " ");
 
     const latin = (cleaned.match(/[A-Za-z]/g) || []).length;
     // Common non-Latin scripts: Cyrillic, Arabic, Hebrew, CJK, Hiragana/
     // Katakana, Hangul, Thai, Devanagari.
     const nonLatin = (cleaned.match(
-      /[Ѐ-ӿ؀-ۿ֐-׿一-鿿぀-ヿ가-힯฀-๿ऀ-ॿ]/g
+      /[\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F\u0900-\u097F]/g
     ) || []).length;
 
     const letters = latin + nonLatin;
@@ -109,7 +109,7 @@
     // Strong presence of a non-Latin script => not an English feed.
     if (nonLatin > 0 && nonLatin / letters > 0.25) return "other";
 
-    // Mostly Latin — confirm it actually looks like English words.
+    // Mostly Latin - confirm it actually looks like English words.
     const words = cleaned.toLowerCase().match(/[a-z']+/g) || [];
     const hits = words.filter((w) => EN_STOPWORDS.includes(w)).length;
     if (latin / letters > 0.7) {
@@ -196,7 +196,7 @@
   // ---- Actions ------------------------------------------------------------
 
   // Wait until the active video plays through once (or a timeout), then
-  // resolve. TikTok clips loop, so "ended" often never fires — we also watch
+  // resolve. TikTok clips loop, so "ended" often never fires - we also watch
   // currentTime approaching duration.
   function waitForVideoEnd(video, maxWait) {
     return new Promise((resolve) => {
@@ -241,7 +241,7 @@
     if (!btn) return { ok: false, reason: "no-button" };
     if (isAlreadyLiked(btn)) return { ok: false, reason: "already-liked" };
 
-    // Move toward the button first, then click — not an instant robotic hit.
+    // Move toward the button first, then click - not an instant robotic hit.
     const r = btn.getBoundingClientRect();
     document.dispatchEvent(new MouseEvent("mousemove", {
       clientX: Math.round(r.left + r.width / 2),
@@ -284,7 +284,7 @@
   // Text of the "Not interested" menu item, with a few localized fallbacks in
   // case the UI language isn't English.
   const NOT_INTERESTED_RE =
-    /(not interested|no me interesa|n[aã]o (me )?interess|pas int[ée]ress|kein interesse|не интересует|не цікавить|不感兴趣|不感興趣|興味がない|관심\s*없음|ไม่สนใจ)/i;
+    /(not interested|no me interesa|n[a\u00E3]o (me )?interess|pas int[\u00E9e]ress|kein interesse|\u043D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0443\u0435\u0442|\u043D\u0435 \u0446\u0456\u043A\u0430\u0432\u0438\u0442\u044C|\u4E0D\u611F\u5174\u8DA3|\u4E0D\u611F\u8208\u8DA3|\u8208\u5473\u304C\u306A\u3044|\uAD00\uC2EC\s*\uC5C6\uC74C|\u0E44\u0E21\u0E48\u0E2A\u0E19\u0E43\u0E08)/i;
 
   // Open the per-video options popover via a long-press on the video, which is
   // how TikTok web exposes "Not interested" / "Report".
@@ -363,11 +363,11 @@
     if (onFeed()) return true;
     // If we're on a profile / detail page, go back to the For You feed once.
     if (!/tiktok\.com\/?$/.test(location.href) && location.pathname !== "/") {
-      await setStatus("Opening the For You feed…");
+      await setStatus("Opening the For You feed...");
       location.href = "https://www.tiktok.com/";
       return false; // page will reload; content script restarts
     }
-    // On the root but no video yet — give the SPA a moment to render.
+    // On the root but no video yet - give the SPA a moment to render.
     for (let i = 0; i < 20 && !activeVideo(); i++) await sleep(1000);
     return !!activeVideo();
   }
@@ -392,8 +392,8 @@
     const sig = videoSignature(video, desc);
     if (likedSignatures.has(sig)) return false;
 
-    // Watch a bit more of the clip before liking — humans don't like instantly.
-    await setStatus("Watching before a like…");
+    // Watch a bit more of the clip before liking - humans don't like instantly.
+    await setStatus("Watching before a like...");
     await sleep(pick(CFG.preLikeWatchMs));
     if (stopRequested) return false;
 
@@ -434,15 +434,15 @@
           break;
         }
 
-        // Don't churn the feed in a background tab — pause until visible.
+        // Don't churn the feed in a background tab - pause until visible.
         if (document.visibilityState !== "visible") {
-          await setStatus("Paused (tab in background) — keep this tab open");
+          await setStatus("Paused (tab in background) - keep this tab open");
           await sleep(3000);
           continue;
         }
 
         if (!(await ensureFeed())) {
-          await setStatus("Waiting for the For You feed to load…");
+          await setStatus("Waiting for the For You feed to load...");
           await sleep(2500);
           continue;
         }
@@ -465,16 +465,16 @@
         const other = patch.nonEnglishCount || cur.nonEnglishCount || 0;
         const totalJudged = en + other;
         if (totalJudged >= 8 && other / totalJudged > 0.5) {
-          patch.warning = "Feed still isn't US / English despite marking clips “Not interested”. Set your region/IP to the United States (VPN) and restart.";
+          patch.warning = "Feed still isn't US / English despite marking clips 'Not interested'. Set your region/IP to the United States (VPN) and restart.";
         } else if (totalJudged >= 8) {
           patch.warning = "";
         }
         await patchState(patch);
 
-        // --- Non-English clip → mark "Not interested" and move on ---
+        // --- Non-English clip -> mark "Not interested" and move on ---
         // This trains the recommender to stop showing similar (non-EN) videos.
         if (lang === "other") {
-          await setStatus("Non-English clip → marking “Not interested”");
+          await setStatus("Non-English clip -> marking 'Not interested'");
           await sleep(pick([1200, 3000])); // brief, human-ish pause before acting
           if (stopRequested) break;
 
@@ -484,8 +484,8 @@
           await patchState({
             notInterestedCount: (c.notInterestedCount || 0) + (ok ? 1 : 0),
             status: ok
-              ? "Marked “Not interested” (non-English)"
-              : "Couldn't find “Not interested” — skipping clip"
+              ? "Marked 'Not interested' (non-English)"
+              : "Couldn't find 'Not interested' - skipping clip"
           });
 
           await sleep(pick(CFG.interVideoPauseMs));
@@ -527,7 +527,7 @@
         await goToNext("down");
       }
     } catch (e) {
-      await setStatus("Error — see console").catch(() => {});
+      await setStatus("Error - see console").catch(() => {});
       // eslint-disable-next-line no-console
       console.error("[TikTok Warmup] loop error:", e);
     } finally {

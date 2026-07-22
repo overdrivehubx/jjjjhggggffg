@@ -9,13 +9,23 @@
     "tabs",
     "*://*.tiktok.com/*"
   ],
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "background": {
     "scripts": ["background.js"],
     "persistent": false
   },
   "browser_action": {
     "default_popup": "popup.html",
-    "default_title": "TikTok Warmup"
+    "default_title": "TikTok Warmup",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
   },
   "content_scripts": [
     {

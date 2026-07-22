@@ -203,9 +203,11 @@ function parseRelevant(raw) {
 }
 
 async function callGroq(key, model, interests, text) {
+  // Be forgiving about how the key was pasted (stray "Bearer ", quotes, spaces).
+  const clean = String(key).trim().replace(/^bearer\s+/i, "").replace(/^["']|["']$/g, "").trim();
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + clean },
     body: JSON.stringify({
       model: model || "llama-3.1-8b-instant",
       temperature: 0,
@@ -223,7 +225,18 @@ async function callGroq(key, model, interests, text) {
     })
   });
   if (res.status === 429) return { rate: true };
-  if (!res.ok) return { error: "http " + res.status };
+  if (!res.ok) {
+    // Surface Groq's own error message so the user can see WHY (bad key,
+    // region block, decommissioned model, etc.).
+    let detail = "";
+    try {
+      const body = await res.json();
+      detail = (body && body.error && (body.error.message || body.error.code)) || "";
+    } catch (e) {
+      try { detail = (await res.text()).slice(0, 160); } catch (e2) { detail = ""; }
+    }
+    return { error: "http " + res.status, detail: String(detail).slice(0, 200) };
+  }
   const data = await res.json();
   const content = data && data.choices && data.choices[0] &&
     data.choices[0].message && data.choices[0].message.content;
@@ -245,7 +258,7 @@ async function classifyRelevance(text, settingsOverride) {
   try {
     const out = await callGroq(key, settings.aiModel, interests, clip);
     if (out.rate) return { ok: false, reason: "rate-limited" };
-    if (out.error) return { ok: false, reason: out.error };
+    if (out.error) return { ok: false, reason: out.error + (out.detail ? ": " + out.detail : "") };
     if (typeof out.relevant !== "boolean") return { ok: false, reason: "unparsable" };
     aiCache.set(sig, out.relevant);
     return { ok: true, relevant: out.relevant };

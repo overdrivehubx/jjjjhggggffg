@@ -133,7 +133,15 @@ textarea#tags:focus { outline: none; border-color: #fe2c55; }
   justify-content: space-between;
 }
 
-.saved { font-size: 11px; color: #22c55e; min-height: 14px; }
+.saved {
+  font-size: 11px;
+  color: #22c55e;
+  min-height: 14px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#aiTestResult { color: #fdba74; }
 
 .ghost {
   background: #24242c;

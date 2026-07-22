@@ -25,6 +25,9 @@
     preLikeWatchMs: [4000, 12000],
     // Non-target clips (no selected hashtag): quick 2-5s glance, biased low.
     briefWatchMs: [2000, 5000],
+    // Off-topic clips (AI says no, or a topic filter set and nothing matched):
+    // skip fast, ~1-2s, no lingering.
+    offTopicSkipMs: [900, 2200],
     // After a target-hashtag clip finishes, wait this long before scrolling.
     targetPostEndDelayMs: [1000, 10000],
     // Non-English clips: 1-2s glance then skip (a strong "disinterest" signal
@@ -285,21 +288,29 @@
     ].filter(Boolean).join(" ");
   }
 
-  // Text rendered ON the video: auto-captions/subtitles and text stickers that
-  // TikTok draws as DOM elements over the player. (Text burned into the video
-  // pixels can't be read without OCR, so it isn't covered here.)
+  // Text rendered ON the video: auto-captions (CC), subtitles, and text
+  // stickers that TikTok draws as DOM elements over the player, plus the video
+  // element's own aria-label / alt (TikTok often puts the spoken caption
+  // there). Text burned into the raw video pixels still needs a vision model.
   function activeOverlayText() {
-    return nearestText([
-      '[data-e2e="video-caption"]',
+    const overlay = nearestText([
+      '[data-e2e="video-caption"]', '[data-e2e*="caption" i]',
       '[class*="Caption"]', '[class*="caption"]',
-      '[class*="Subtitle"]', '[class*="subtitle"]',
+      '[class*="Subtitle"]', '[class*="subtitle"]', '[class*="Cc"]',
       '[class*="StickerText"]', '[class*="TextSticker"]', '[class*="text-sticker"]'
     ].join(","));
+    const v = activeVideo();
+    const meta = v
+      ? [v.getAttribute("aria-label"), v.getAttribute("alt"), v.getAttribute("title")]
+          .filter(Boolean).join(" ")
+      : "";
+    return [overlay, meta].filter(Boolean).join(" ").trim();
   }
 
   // Everything textual we can associate with the active clip: caption, author,
-  // and any on-screen overlay/subtitle text - used for the language check so a
-  // non-English clip is caught even when its hashtags happen to be English.
+  // and any on-screen overlay/subtitle/aria text - used for the language and
+  // topic checks so a clip is judged on what's actually shown, not just its
+  // hashtags.
   function activeText() {
     return [activeDescription(), activeAuthorText(), activeOverlayText()]
       .filter(Boolean).join("  ");
@@ -434,10 +445,68 @@
   const NOT_INTERESTED_RE =
     /(not interested|no me interesa|n[a\u00E3]o (me )?interess|pas int[\u00E9e]ress|kein interesse|\u043D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0443\u0435\u0442|\u043D\u0435 \u0446\u0456\u043A\u0430\u0432\u0438\u0442\u044C|\u4E0D\u611F\u5174\u8DA3|\u4E0D\u611F\u8208\u8DA3|\u8208\u5473\u304C\u306A\u3044|\uAD00\uC2EC\s*\uC5C6\uC74C|\u0E44\u0E21\u0E48\u0E2A\u0E19\u0E43\u0E08)/i;
 
-  // Open the per-video options popover via a long-press on the video, which is
-  // how TikTok exposes "Not interested" / "Report". On mobile (Kiwi) the app
-  // listens to *touch* events; on desktop it's pointer/mouse. We fire both so
-  // the same code path works either way.
+  // Fire a full, realistic click on an element (pointer + mouse + click +
+  // native .click()) so TikTok's handlers react on both mobile and desktop.
+  function clickEl(el) {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const cx = Math.round(r.left + r.width / 2);
+    const cy = Math.round(r.top + r.height / 2);
+    const o = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+    try { el.dispatchEvent(new PointerEvent("pointerdown", { ...o, pointerId: 1, isPrimary: true })); } catch (e) {}
+    el.dispatchEvent(new MouseEvent("mousedown", o));
+    try { el.dispatchEvent(new PointerEvent("pointerup", { ...o, pointerId: 1, isPrimary: true })); } catch (e) {}
+    el.dispatchEvent(new MouseEvent("mouseup", o));
+    el.dispatchEvent(new MouseEvent("click", o));
+    if (typeof el.click === "function") { try { el.click(); } catch (e) {} }
+    return true;
+  }
+
+  // Find the "more options" (3-dots) control for the active video. On TikTok
+  // it sits in the top-right corner of the clip. We match known hooks plus any
+  // button whose icon is an ellipsis (an svg with >=3 dots/circles).
+  function findMoreButton() {
+    const v = activeVideo();
+    const vr = v ? v.getBoundingClientRect()
+                 : { top: 0, bottom: vh(), left: 0, right: window.innerWidth };
+    const candidates = [];
+    document.querySelectorAll(
+      '[data-e2e*="more" i],[data-e2e*="option" i],button[aria-label*="more" i],' +
+      '[aria-label*="More" i],[aria-label*="option" i],button[aria-haspopup]'
+    ).forEach((el) => candidates.push(el));
+    // Ellipsis-icon buttons (3 dots are usually 3 <circle>/<ellipse>/<rect>).
+    document.querySelectorAll('button,div[role="button"],span[role="button"],a[role="button"]')
+      .forEach((b) => {
+        const svg = b.querySelector("svg");
+        if (!svg) return;
+        const dots = svg.querySelectorAll("circle,ellipse").length;
+        if (dots >= 3) candidates.push(b);
+      });
+
+    let best = null, bestScore = -Infinity;
+    for (const el of candidates) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.bottom < vr.top - 20 || r.top > vr.bottom + 20) continue; // near the clip
+      // Prefer top-right: more right and more toward the top scores higher.
+      const score = (r.left + r.right) / 2 - (r.top + r.bottom) / 2;
+      if (score > bestScore) { bestScore = score; best = el; }
+    }
+    return best;
+  }
+
+  // Open the 3-dots menu for the active clip. Returns true if it clicked one.
+  async function openMoreMenu() {
+    const btn = findMoreButton();
+    if (!btn) return false;
+    clickEl(btn);
+    await sleep(rnd(400, 750));
+    return true;
+  }
+
+  // Open the per-video options popover via a long-press on the video (fallback
+  // for layouts without a visible 3-dots button). On mobile (Kiwi) the app
+  // listens to *touch* events; on desktop it's pointer/mouse. We fire both.
   async function openVideoMenu() {
     const v = activeVideo();
     const target = v ? (v.closest("div") || v) : null;
@@ -495,28 +564,34 @@
     return null;
   }
 
-  // Tell TikTok we're not interested in the current (non-English) clip so it
-  // stops recommending similar videos. Returns true if the option was clicked.
+  // Tell TikTok we're not interested in the current clip so it stops
+  // recommending similar videos. Opens the 3-dots menu (primary) or long-press
+  // (fallback), then clicks "Not interested". Returns true if clicked.
   async function markNotInterested() {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      // Maybe it's already open from a previous attempt.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      // Maybe the menu is already open from a previous attempt.
       let item = findMenuItem(NOT_INTERESTED_RE);
       if (!item) {
-        await openVideoMenu();
+        const opened = await openMoreMenu();      // primary: the 3-dots button
         item = findMenuItem(NOT_INTERESTED_RE);
+        if (!item && !opened) {                    // fallback: long-press
+          await openVideoMenu();
+          item = findMenuItem(NOT_INTERESTED_RE);
+        }
+        if (!item) { await sleep(350); item = findMenuItem(NOT_INTERESTED_RE); }
       }
       if (item) {
-        await sleep(rnd(150, 450));
-        item.click();
-        await sleep(rnd(500, 900));
+        await sleep(rnd(150, 400));
+        clickEl(item);
+        await sleep(rnd(450, 800));
         return true;
       }
-      await sleep(400);
+      // Close whatever opened and retry.
+      document.body.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true
+      }));
+      await sleep(300);
     }
-    // Close any popover we opened but couldn't use, so it doesn't block scrolling.
-    document.body.dispatchEvent(new KeyboardEvent("keydown", {
-      key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true
-    }));
     return false;
   }
 
@@ -717,13 +792,13 @@
         const likeTag = liked ? " +LIKE" : "";
 
         if (relevance === false) {
-          // --- Off-topic (AI): quick skip (~2s, biased low) ---
+          // --- Off-topic (AI): skip fast (~1-2s) ---
           const c = await getState();
           await patchState({
             skippedIrrelevantCount: (c.skippedIrrelevantCount || 0) + 1,
             status: "Off-topic - skipping"
           });
-          await sleep(pickLow(CFG.briefWatchMs));
+          await sleep(pick(CFG.offTopicSkipMs));
           await addLog(`SKIP off-topic [AI] (${secs()}s) | "${snip}"`);
         } else if (wantFull) {
           // --- Relevant / target: watch fully, then a 1-10s pause ---
@@ -738,14 +813,18 @@
           if (stopRequested) break;
           await sleep(pick(CFG.targetPostEndDelayMs)); // 1-10s after it ends
           await addLog(`FULL ${secs()}s [${why}]${likeTag}${aiNote} | "${snip}"`);
-        } else if (settings.targetHashtags.length > 0 || hasInterests) {
-          // --- Non-match while a filter is set: brief 2-5s glance ---
+        } else if (hasInterests) {
+          // --- Topic filter set but this clip didn't match: skip fast (~1-2s),
+          // no lingering, so off-topic clips don't eat 7-10s. ---
+          await setStatus(`Off-topic - skipping (${lang === "en" ? "EN" : "?"})`);
+          await sleep(pick(CFG.offTopicSkipMs));
+          await addLog(`SKIP no-match ${secs()}s${aiNote}${likeTag} | "${snip}"`);
+        } else if (settings.targetHashtags.length > 0) {
+          // --- Hashtag filter only, not a target tag: brief 2-5s glance ---
           await setStatus(`Browsing (${lang === "en" ? "EN" : "?"})`);
-          const lingered = Math.random() < 0.1;
-          if (lingered) await sleep(pick([7000, 15000]));
-          else await sleep(pickLow(CFG.briefWatchMs)); // ~closer to 2s
-          const reason = hasInterests ? "no interest match" : "not a target #";
-          await addLog(`BRIEF ${secs()}s [${reason}]${likeTag}${aiNote} | "${snip}"`);
+          if (Math.random() < 0.08) await sleep(pick([6000, 12000]));
+          else await sleep(pickLow(CFG.briefWatchMs));
+          await addLog(`BRIEF ${secs()}s [not a target #]${likeTag} | "${snip}"`);
         } else {
           // --- Nothing configured: organic watch (end or random) ---
           await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);

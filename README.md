@@ -34,15 +34,14 @@ bot / shadow-banned.
   like Spanish, Portuguese, French, German, Indonesian, etc.). The popup shows
   the **% of watched videos detected as English**.
 - **Skips non-English clips after ~1-2s.** Language is judged from **all
-  on-screen text** — caption, author handle, and any DOM overlay/subtitle text —
-  not just hashtags, so a non-English clip is caught even when its hashtags are
-  English. Such a clip gets only a ~1-2 second glance (a strong "disinterest"
-  signal on its own) and the bot also attempts to tap **Not interested** (via a
-  touch + pointer long-press, so it works on mobile Kiwi and desktop). If the
+  on-screen text** — caption, author handle, DOM overlay/subtitle/auto-caption
+  text, and the video's aria-label — not just hashtags, so a non-English clip is
+  caught even when its hashtags are English. Such a clip gets only a ~1-2 second
+  glance and the bot taps **Not interested** by opening the clip's **3-dots
+  (⋯) menu** in the top-right corner (with a long-press as fallback). If the
   feed stays mostly non-English, it warns you to fix region/VPN.
-  *(Text burned into the video pixels can't be read without OCR, which isn't
-  practical in a lightweight mobile extension, so that specific case relies on
-  the short-watch skip rather than reading the letters.)*
+  *(Text burned into the raw video pixels still needs a vision model — the DOM
+  text above is what's readable without one.)*
 - **Hashtag filter (watch time).** You give the extension a list of **target
   hashtags**. Videos whose caption contains one are treated as content you care
   about: watched **to the end**, then a **1-10s** pause before scrolling (and

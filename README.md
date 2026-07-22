@@ -41,13 +41,34 @@ bot / shadow-banned.
   videos, and a rare scroll back up — plus it **pauses when the tab is in the
   background** (a real person isn't watching a hidden tab).
 
-## Install (unpacked)
+This is a **Manifest V2** extension so it also works in **Kiwi Browser**
+(Android), which loads extensions from a `.zip`.
 
-1. Download / clone this folder.
+## Install on Kiwi Browser (Android)
+
+Kiwi needs a `.zip` whose `manifest.json` sits at the **root** of the archive
+(not inside a sub-folder). A GitHub "Download ZIP" wraps everything in a folder,
+so it won't load — use the ready-made zip instead.
+
+1. Get `tiktok-warmup-extension.zip` from this repo (or the one shared with you).
+   If you zip it yourself, select the files (`manifest.json`, `*.js`, `*.html`,
+   `*.css`) and zip **those**, so `manifest.json` is at the top of the archive.
+2. In Kiwi: **⋮ menu → Extensions**.
+3. Turn on **Developer mode** (toggle at the top).
+4. Tap **+ (from .zip/.crx/.user.js)** and pick the `.zip`.
+5. Confirm. Open the extension from the Extensions list to see the popup.
+
+## Install on desktop Chrome / Edge (unpacked)
+
+1. Download / clone this folder (so `manifest.json` is at its root).
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode** (top-right).
 4. Click **Load unpacked** and select this folder.
 5. Pin the extension so you can see the popup.
+
+> Newer Chrome/Edge are phasing out Manifest V2 and may warn or block it. Kiwi
+> Browser is the primary target here; on desktop, an up-to-date Chromium that
+> still allows MV2 (or Kiwi's desktop equivalent) is needed.
 
 ## Use
 

@@ -16,6 +16,48 @@ const DEFAULTS = {
 const STORAGE_KEY = "warmup";
 const ALARM_STOP = "warmup-hard-stop";
 
+// ---- Callback-wrapped API helpers -------------------------------------------
+// Kiwi Browser runs an older Chromium where chrome.* APIs are callback-based
+// (the promise form isn't guaranteed). These wrappers work everywhere.
+function storageGet(key) {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.get(key, (data) => {
+        void chrome.runtime.lastError;
+        resolve(data || {});
+      });
+    } catch (e) { resolve({}); }
+  });
+}
+
+function storageSet(obj) {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.set(obj, () => {
+        void chrome.runtime.lastError;
+        resolve();
+      });
+    } catch (e) { resolve(); }
+  });
+}
+
+function tabsQuery(query) {
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.query(query, (tabs) => {
+        void chrome.runtime.lastError;
+        resolve(tabs || []);
+      });
+    } catch (e) { resolve([]); }
+  });
+}
+
+function sendToTab(tabId, msg) {
+  try {
+    chrome.tabs.sendMessage(tabId, msg, () => { void chrome.runtime.lastError; });
+  } catch (e) { /* tab may not have the content script yet */ }
+}
+
 function rand(min, max) {
   return min + Math.random() * (max - min);
 }
@@ -51,14 +93,14 @@ function scheduleLikes(startTime, endTime) {
 }
 
 async function getState() {
-  const data = await chrome.storage.local.get(STORAGE_KEY);
+  const data = await storageGet(STORAGE_KEY);
   return data[STORAGE_KEY] || null;
 }
 
 async function setState(patch) {
   const cur = (await getState()) || {};
   const next = { ...cur, ...patch, lastUpdate: Date.now() };
-  await chrome.storage.local.set({ [STORAGE_KEY]: next });
+  await storageSet({ [STORAGE_KEY]: next });
   return next;
 }
 
@@ -84,26 +126,22 @@ async function startSession() {
     warning: "",
     lastUpdate: now
   };
-  await chrome.storage.local.set({ [STORAGE_KEY]: state });
+  await storageSet({ [STORAGE_KEY]: state });
 
   // Hard stop even if no tab is in the foreground to run the content loop.
-  await chrome.alarms.clear(ALARM_STOP);
+  chrome.alarms.clear(ALARM_STOP);
   chrome.alarms.create(ALARM_STOP, { when: endTime });
 
   // Nudge an existing TikTok tab so the content script picks the session up
   // immediately instead of waiting for its next poll.
-  try {
-    const tabs = await chrome.tabs.query({ url: "*://*.tiktok.com/*" });
-    for (const t of tabs) {
-      chrome.tabs.sendMessage(t.id, { type: "WARMUP_START" }).catch(() => {});
-    }
-  } catch (e) { /* ignore */ }
+  const tabs = await tabsQuery({ url: "*://*.tiktok.com/*" });
+  for (const t of tabs) sendToTab(t.id, { type: "WARMUP_START" });
 
   return state;
 }
 
 async function stopSession(reason) {
-  await chrome.alarms.clear(ALARM_STOP);
+  chrome.alarms.clear(ALARM_STOP);
   const cur = await getState();
   if (!cur) return null;
   const next = await setState({
@@ -111,12 +149,8 @@ async function stopSession(reason) {
     status: reason || "Stopped",
     endedAt: Date.now()
   });
-  try {
-    const tabs = await chrome.tabs.query({ url: "*://*.tiktok.com/*" });
-    for (const t of tabs) {
-      chrome.tabs.sendMessage(t.id, { type: "WARMUP_STOP" }).catch(() => {});
-    }
-  } catch (e) { /* ignore */ }
+  const tabs = await tabsQuery({ url: "*://*.tiktok.com/*" });
+  for (const t of tabs) sendToTab(t.id, { type: "WARMUP_STOP" });
   return next;
 }
 

@@ -1,14 +1,19 @@
 {
-  "manifest_version": 3,
+  "manifest_version": 2,
   "name": "TikTok Account Warmup",
   "version": "1.0.0",
-  "description": "Gently warms up a TikTok account: scrolls the For You feed like a human and drops 1-2 likes over ~1.5 hours. Verifies the feed is US / English.",
-  "permissions": ["storage", "alarms", "tabs"],
-  "host_permissions": ["*://*.tiktok.com/*"],
+  "description": "Gently warms up a TikTok account: scrolls the For You feed like a human, drops 1-2 likes over ~1.5 hours, and marks non-English clips 'Not interested'.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "*://*.tiktok.com/*"
+  ],
   "background": {
-    "service_worker": "background.js"
+    "scripts": ["background.js"],
+    "persistent": false
   },
-  "action": {
+  "browser_action": {
     "default_popup": "popup.html",
     "default_title": "TikTok Warmup"
   },

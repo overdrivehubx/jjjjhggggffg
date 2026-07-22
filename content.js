@@ -38,16 +38,40 @@
   let running = false;      // is our loop currently executing
   let stopRequested = false;
 
+  // Callback-wrapped storage so this works on Kiwi's older Chromium too, where
+  // chrome.storage.local doesn't reliably return promises.
+  function storageGet(key) {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.get(key, (data) => {
+          void chrome.runtime.lastError;
+          resolve(data || {});
+        });
+      } catch (e) { resolve({}); }
+    });
+  }
+
+  function storageSet(obj) {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.set(obj, () => {
+          void chrome.runtime.lastError;
+          resolve();
+        });
+      } catch (e) { resolve(); }
+    });
+  }
+
   async function getState() {
-    const data = await chrome.storage.local.get(STORAGE_KEY);
+    const data = await storageGet(STORAGE_KEY);
     return data[STORAGE_KEY] || null;
   }
 
   async function patchState(patch) {
-    const data = await chrome.storage.local.get(STORAGE_KEY);
+    const data = await storageGet(STORAGE_KEY);
     const cur = data[STORAGE_KEY] || {};
     const next = { ...cur, ...patch, lastUpdate: Date.now() };
-    await chrome.storage.local.set({ [STORAGE_KEY]: next });
+    await storageSet({ [STORAGE_KEY]: next });
     return next;
   }
 

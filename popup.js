@@ -15,15 +15,14 @@ const els = {
   targets: document.getElementById("targets"),
   tags: document.getElementById("tags"),
   likesInput: document.getElementById("likesInput"),
-  aiEnabled: document.getElementById("aiEnabled"),
-  aiFields: document.getElementById("aiFields"),
-  aiProvider: document.getElementById("aiProvider"),
   aiApiKey: document.getElementById("aiApiKey"),
   interests: document.getElementById("interests"),
   testBtn: document.getElementById("testBtn"),
   aiTestResult: document.getElementById("aiTestResult"),
   saved: document.getElementById("saved"),
   saveBtn: document.getElementById("saveBtn"),
+  log: document.getElementById("log"),
+  clearLogBtn: document.getElementById("clearLogBtn"),
   startBtn: document.getElementById("startBtn"),
   stopBtn: document.getElementById("stopBtn")
 };
@@ -73,17 +72,11 @@ function clampLikes(v) {
   return n;
 }
 
-function syncAiFields() {
-  els.aiFields.classList.toggle("disabled", !els.aiEnabled.checked);
-}
-
 function currentSettings() {
   return {
     targetHashtags: parseTags(els.tags.value),
     likesPerSession: clampLikes(els.likesInput.value),
     interests: els.interests.value.trim(),
-    aiEnabled: !!els.aiEnabled.checked,
-    aiProvider: els.aiProvider.value,
     aiApiKey: els.aiApiKey.value.trim()
   };
 }
@@ -94,10 +87,7 @@ async function loadSettings() {
   els.tags.value = Array.isArray(s.targetHashtags) ? s.targetHashtags.join(", ") : "";
   els.likesInput.value = typeof s.likesPerSession === "number" ? s.likesPerSession : 2;
   els.interests.value = s.interests || "";
-  els.aiEnabled.checked = !!s.aiEnabled;
-  els.aiProvider.value = s.aiProvider === "gemini" ? "gemini" : "groq";
   els.aiApiKey.value = s.aiApiKey || "";
-  syncAiFields();
 }
 
 async function saveSettings() {
@@ -105,9 +95,9 @@ async function saveSettings() {
   await storageSet({ [SETTINGS_KEY]: s });
   els.tags.value = s.targetHashtags.join(", ");
   els.likesInput.value = s.likesPerSession;
-  const mode = s.aiEnabled ? "AI" : (s.interests ? "keywords" : "off");
-  els.saved.textContent =
-    `Saved: ${s.likesPerSession} like(s), topics ${mode}`;
+  const mode = s.aiApiKey && s.interests ? "AI"
+    : (s.interests ? "keywords" : "off");
+  els.saved.textContent = `Saved: ${s.likesPerSession} like(s), topics ${mode}`;
   setTimeout(() => { els.saved.textContent = ""; }, 2500);
 }
 
@@ -157,6 +147,39 @@ function render(state) {
   } else {
     els.warning.classList.add("hidden");
   }
+
+  renderLog(state.log);
+}
+
+function fmtTime(t) {
+  const d = new Date(t);
+  const p = (n) => (n < 10 ? "0" + n : "" + n);
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
+function renderLog(log) {
+  if (!Array.isArray(log) || log.length === 0) {
+    els.log.innerHTML = '<span class="log-empty">No activity yet.</span>';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const e of log) {
+    const line = document.createElement("span");
+    const m = (e.m || "");
+    let cls = "watch";
+    if (m.startsWith("SKIP")) cls = "skip";
+    else if (m.startsWith("FULL")) cls = "full";
+    else if (m.startsWith("BRIEF")) cls = "brief";
+    line.className = "log-line " + cls;
+    const time = document.createElement("span");
+    time.className = "lt";
+    time.textContent = fmtTime(e.t) + "  ";
+    line.appendChild(time);
+    line.appendChild(document.createTextNode(m)); // textContent = safe, no HTML
+    frag.appendChild(line);
+  }
+  els.log.innerHTML = "";
+  els.log.appendChild(frag);
 }
 
 async function refresh() {
@@ -168,9 +191,14 @@ els.saveBtn.addEventListener("click", saveSettings);
 els.tags.addEventListener("blur", saveSettings);
 els.likesInput.addEventListener("change", saveSettings);
 els.interests.addEventListener("blur", saveSettings);
-els.aiProvider.addEventListener("change", saveSettings);
 els.aiApiKey.addEventListener("blur", saveSettings);
-els.aiEnabled.addEventListener("change", () => { syncAiFields(); saveSettings(); });
+
+els.clearLogBtn.addEventListener("click", async () => {
+  const data = await storageGet("warmup");
+  const st = data.warmup;
+  if (st) { st.log = []; await storageSet({ warmup: st }); }
+  renderLog([]);
+});
 
 els.testBtn.addEventListener("click", async () => {
   const s = currentSettings();

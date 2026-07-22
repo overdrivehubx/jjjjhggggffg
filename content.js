@@ -96,13 +96,26 @@
   async function getSettings() {
     const data = await storageGet(SETTINGS_KEY);
     const s = data[SETTINGS_KEY] || {};
+    const interests = (s.interests || "").trim();
+    const aiApiKey = (s.aiApiKey || "").trim();
     return {
       targetHashtags: Array.isArray(s.targetHashtags)
         ? s.targetHashtags.map((h) => String(h).toLowerCase().replace(/^#/, "").trim()).filter(Boolean)
         : [],
-      aiEnabled: !!s.aiEnabled,
-      interests: (s.interests || "").trim()
+      interests,
+      // Use the AI only when the user pasted a Groq key AND gave interests.
+      useAi: !!(aiApiKey && interests)
     };
+  }
+
+  // Append a line to the activity log (kept in session state, capped at 60).
+  async function addLog(line) {
+    const c = await getState();
+    if (!c) return;
+    const log = Array.isArray(c.log) ? c.log : [];
+    log.unshift({ t: Date.now(), m: line });
+    if (log.length > 60) log.length = 60;
+    await patchState({ log });
   }
 
   // Ask the background worker to classify a clip against the user's interests.
@@ -610,6 +623,7 @@
         humanMouseJiggle();
 
         // --- Read + classify the current video ---
+        const tStart = Date.now(); // when we started dealing with this clip
         const settings = await getSettings();
         const video = activeVideo();
         const desc = activeDescription();
@@ -621,6 +635,9 @@
         const tags = extractHashtags(desc);
         const isTarget = settings.targetHashtags.length > 0 &&
           tags.some((t) => settings.targetHashtags.includes(t));
+        // Short caption snippet + elapsed helper, both used in the activity log.
+        const snip = (desc || "").replace(/\s+/g, " ").trim().slice(0, 30);
+        const secs = () => ((Date.now() - tStart) / 1000).toFixed(1);
 
         const cur = await getState();
         const patch = { videosWatched: (cur.videosWatched || 0) + 1 };
@@ -660,6 +677,7 @@
           });
 
           await sleep(pick([180, 620])); // tiny, jittery pause
+          await addLog(`SKIP non-English (${secs()}s)${ok ? " +NotInterested" : ""} | "${snip}"`);
           const after = activeVideo();
           const afterSrc = after ? (after.currentSrc || after.src) : "";
           if (!afterSrc || afterSrc === beforeSrc) await goToNext("down");
@@ -673,10 +691,12 @@
         let relevanceSrc = "";
         const hasInterests = !!settings.interests;
 
-        if (settings.aiEnabled && hasInterests && !isTarget && clipText) {
+        let aiNote = "";
+        if (settings.useAi && !isTarget && clipText) {
           await setStatus("AI: checking relevance...");
           const r = await classifyViaBg(clipText);
           if (r && r.ok) { relevance = !!r.relevant; relevanceSrc = "AI"; }
+          else if (r && r.reason) aiNote = " [AI " + r.reason + " -> keywords]";
           if (stopRequested) break;
         }
         // Free offline fallback (AI off, or AI errored/rate-limited): a caption
@@ -692,22 +712,24 @@
 
         // --- Like handling (English, target hashtag, or relevant topic) ---
         const freshState = await getState();
-        await maybeLike(freshState, lang === "en" || wantFull);
+        const liked = await maybeLike(freshState, lang === "en" || wantFull);
         if (stopRequested) break;
+        const likeTag = liked ? " +LIKE" : "";
 
         if (relevance === false) {
-          // --- AI says off-topic: quick skip (~2s, biased low) ---
+          // --- Off-topic (AI): quick skip (~2s, biased low) ---
           const c = await getState();
           await patchState({
             skippedIrrelevantCount: (c.skippedIrrelevantCount || 0) + 1,
             status: "Off-topic - skipping"
           });
           await sleep(pickLow(CFG.briefWatchMs));
+          await addLog(`SKIP off-topic [AI] (${secs()}s) | "${snip}"`);
         } else if (wantFull) {
           // --- Relevant / target: watch fully, then a 1-10s pause ---
           const c = await getState();
-          const why = isTarget ? "Target hashtag" :
-            (relevanceSrc === "AI" ? "AI: relevant" : "Interest match");
+          const why = isTarget ? "target #" :
+            (relevanceSrc === "AI" ? "AI relevant" : "interest match");
           await patchState({
             targetViewsCount: (c.targetViewsCount || 0) + 1,
             status: why + " - watching fully"
@@ -715,11 +737,15 @@
           await waitForVideoEnd(video, CFG.maxWatchMs);
           if (stopRequested) break;
           await sleep(pick(CFG.targetPostEndDelayMs)); // 1-10s after it ends
+          await addLog(`FULL ${secs()}s [${why}]${likeTag}${aiNote} | "${snip}"`);
         } else if (settings.targetHashtags.length > 0 || hasInterests) {
-          // --- Non-target while a hashtag filter is set: brief 2-5s glance ---
+          // --- Non-match while a filter is set: brief 2-5s glance ---
           await setStatus(`Browsing (${lang === "en" ? "EN" : "?"})`);
-          if (Math.random() < 0.1) await sleep(pick([7000, 15000]));
+          const lingered = Math.random() < 0.1;
+          if (lingered) await sleep(pick([7000, 15000]));
           else await sleep(pickLow(CFG.briefWatchMs)); // ~closer to 2s
+          const reason = hasInterests ? "no interest match" : "not a target #";
+          await addLog(`BRIEF ${secs()}s [${reason}]${likeTag}${aiNote} | "${snip}"`);
         } else {
           // --- Nothing configured: organic watch (end or random) ---
           await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);
@@ -730,6 +756,7 @@
           } else {
             await sleep(Math.min(pick(CFG.randomWatchMs), CFG.maxWatchMs));
           }
+          await addLog(`WATCH ${secs()}s [organic]${likeTag} | "${snip}"`);
         }
         if (stopRequested) break;
 

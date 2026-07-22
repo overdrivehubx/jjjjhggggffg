@@ -148,6 +148,7 @@ async function startSession() {
     skippedNonEnCount: 0,
     skippedIrrelevantCount: 0,
     targetViewsCount: 0,
+    log: [],
     status: "Starting...",
     warning: "",
     lastUpdate: now
@@ -229,37 +230,12 @@ async function callGroq(key, model, interests, text) {
   return { relevant: parseRelevant(content) };
 }
 
-async function callGemini(key, model, interests, text) {
-  const m = model || "gemini-2.0-flash";
-  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-    m + ":generateContent?key=" + encodeURIComponent(key);
-  const prompt =
-    "Decide if a short video matches the user's interests. Reply ONLY with " +
-    "JSON {\"relevant\": true} or {\"relevant\": false}.\nUser interests: " +
-    interests + "\nVideo text (caption/author/on-screen): \"\"\"" + text + "\"\"\"";
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0, maxOutputTokens: 12, responseMimeType: "application/json" }
-    })
-  });
-  if (res.status === 429) return { rate: true };
-  if (!res.ok) return { error: "http " + res.status };
-  const data = await res.json();
-  const content = data && data.candidates && data.candidates[0] &&
-    data.candidates[0].content && data.candidates[0].content.parts &&
-    data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
-  return { relevant: parseRelevant(content) };
-}
-
 async function classifyRelevance(text, settingsOverride) {
   const settings = settingsOverride || (await getSettings());
-  if (!settings.aiEnabled) return { ok: false, reason: "disabled" };
   const key = (settings.aiApiKey || "").trim();
   const interests = (settings.interests || "").trim();
-  if (!key || !interests) return { ok: false, reason: "not-configured" };
+  if (!key) return { ok: false, reason: "no-key" };
+  if (!interests) return { ok: false, reason: "no-interests" };
   const clip = (text || "").trim().slice(0, 600);
   if (clip.length < 2) return { ok: false, reason: "no-text" };
 
@@ -267,8 +243,7 @@ async function classifyRelevance(text, settingsOverride) {
   if (aiCache.has(sig)) return { ok: true, relevant: aiCache.get(sig), cached: true };
 
   try {
-    const fn = settings.aiProvider === "gemini" ? callGemini : callGroq;
-    const out = await fn(key, settings.aiModel, interests, clip);
+    const out = await callGroq(key, settings.aiModel, interests, clip);
     if (out.rate) return { ok: false, reason: "rate-limited" };
     if (out.error) return { ok: false, reason: out.error };
     if (typeof out.relevant !== "boolean") return { ok: false, reason: "unparsable" };
@@ -295,11 +270,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse(await classifyRelevance(msg.text));
         break;
       case "TEST_AI": {
-        // Ignore the cache and use the settings the popup just entered.
+        // Use the settings the popup just entered.
         const s = msg.settings || (await getSettings());
         const r = await classifyRelevance(
           msg.text || "A quick highlight from last night's NBA basketball game.",
-          { ...s, aiEnabled: true }
+          s
         );
         sendResponse(r);
         break;

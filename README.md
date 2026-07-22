@@ -55,14 +55,18 @@ bot / shadow-banned.
   - **Free & offline (default):** a keyword match — clips whose text mentions an
     interest term are watched fully; others get the brief 2-5s glance. No key,
     no limits, works offline.
-  - **AI (optional):** enable it and paste a free API key (**Groq** — fast and
-    with limits generous enough for a whole session; or **Google Gemini**). An
-    LLM judges each clip against your interests *by meaning*, so relevant clips
-    are watched fully and clearly off-topic ones are skipped after ~2s — even
-    when the caption doesn't contain your exact words. If the key is missing or
-    the provider rate-limits, it automatically falls back to the free offline
-    keyword match. Your key is stored locally; when AI is on, captions are sent
-    to the provider you pick.
+  - **AI (optional):** paste a free **Groq** API key (get one at
+    console.groq.com/keys). An LLM judges each clip against your interests *by
+    meaning*, so relevant clips are watched fully and clearly off-topic ones are
+    skipped after ~2s — even when the caption doesn't contain your exact words.
+    If the key is missing or Groq rate-limits, it automatically falls back to
+    the free offline keyword match. Your key is stored locally; when a key is
+    set, captions are sent to Groq. Use **Test AI** to verify the key works.
+- **Activity log.** The popup shows a live, scrollable log of the last ~60
+  clips — each line has the time, the action (SKIP / FULL / BRIEF / WATCH), how
+  long it was on screen, the reason (non-English, off-topic [AI], interest
+  match, target #, organic…), whether it was liked, and a snippet of the
+  caption. Press **clear** to reset it.
 - **Human touches:** occasional cursor movement, a small random pause between
   videos, and a rare scroll back up — plus it **pauses when the tab is in the
   background** (a real person isn't watching a hidden tab).

@@ -146,6 +146,7 @@ async function startSession() {
     unknownCount: 0,
     notInterestedCount: 0,
     skippedNonEnCount: 0,
+    skippedIrrelevantCount: 0,
     targetViewsCount: 0,
     status: "Starting...",
     warning: "",
@@ -179,6 +180,105 @@ async function stopSession(reason) {
   return next;
 }
 
+// ---- Optional AI relevance filter ------------------------------------------
+// Given the on-screen text of a clip and the user's interests, ask a (free)
+// LLM whether the clip is relevant. Returns { ok, relevant } or { ok:false }.
+// The background page makes the cross-origin call (it holds the host perms and
+// isn't subject to the page CSP). Falls back gracefully on any error.
+
+const aiCache = new Map(); // textSig -> boolean (best-effort, per worker life)
+
+function parseRelevant(raw) {
+  if (!raw) return null;
+  try {
+    const j = JSON.parse(raw);
+    if (typeof j.relevant === "boolean") return j.relevant;
+  } catch (e) { /* not clean JSON, fall through */ }
+  const m = /"?relevant"?\s*[:=]\s*(true|false)/i.exec(raw);
+  if (m) return m[1].toLowerCase() === "true";
+  if (/\byes\b/i.test(raw)) return true;
+  if (/\bno\b/i.test(raw)) return false;
+  return null;
+}
+
+async function callGroq(key, model, interests, text) {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+    body: JSON.stringify({
+      model: model || "llama-3.1-8b-instant",
+      temperature: 0,
+      max_tokens: 12,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content:
+          "You decide if a short video matches a user's interests. Reply ONLY " +
+          "with JSON {\"relevant\": true} or {\"relevant\": false}." },
+        { role: "user", content:
+          "User interests: " + interests +
+          "\nVideo text (caption/author/on-screen): \"\"\"" + text + "\"\"\"" +
+          "\nIs it relevant to the user's interests?" }
+      ]
+    })
+  });
+  if (res.status === 429) return { rate: true };
+  if (!res.ok) return { error: "http " + res.status };
+  const data = await res.json();
+  const content = data && data.choices && data.choices[0] &&
+    data.choices[0].message && data.choices[0].message.content;
+  return { relevant: parseRelevant(content) };
+}
+
+async function callGemini(key, model, interests, text) {
+  const m = model || "gemini-2.0-flash";
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+    m + ":generateContent?key=" + encodeURIComponent(key);
+  const prompt =
+    "Decide if a short video matches the user's interests. Reply ONLY with " +
+    "JSON {\"relevant\": true} or {\"relevant\": false}.\nUser interests: " +
+    interests + "\nVideo text (caption/author/on-screen): \"\"\"" + text + "\"\"\"";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0, maxOutputTokens: 12, responseMimeType: "application/json" }
+    })
+  });
+  if (res.status === 429) return { rate: true };
+  if (!res.ok) return { error: "http " + res.status };
+  const data = await res.json();
+  const content = data && data.candidates && data.candidates[0] &&
+    data.candidates[0].content && data.candidates[0].content.parts &&
+    data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+  return { relevant: parseRelevant(content) };
+}
+
+async function classifyRelevance(text, settingsOverride) {
+  const settings = settingsOverride || (await getSettings());
+  if (!settings.aiEnabled) return { ok: false, reason: "disabled" };
+  const key = (settings.aiApiKey || "").trim();
+  const interests = (settings.interests || "").trim();
+  if (!key || !interests) return { ok: false, reason: "not-configured" };
+  const clip = (text || "").trim().slice(0, 600);
+  if (clip.length < 2) return { ok: false, reason: "no-text" };
+
+  const sig = clip.slice(0, 160);
+  if (aiCache.has(sig)) return { ok: true, relevant: aiCache.get(sig), cached: true };
+
+  try {
+    const fn = settings.aiProvider === "gemini" ? callGemini : callGroq;
+    const out = await fn(key, settings.aiModel, interests, clip);
+    if (out.rate) return { ok: false, reason: "rate-limited" };
+    if (out.error) return { ok: false, reason: out.error };
+    if (typeof out.relevant !== "boolean") return { ok: false, reason: "unparsable" };
+    aiCache.set(sig, out.relevant);
+    return { ok: true, relevant: out.relevant };
+  } catch (e) {
+    return { ok: false, reason: "network" };
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     switch (msg && msg.type) {
@@ -191,6 +291,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "GET_STATE":
         sendResponse({ ok: true, state: await getState() });
         break;
+      case "CLASSIFY":
+        sendResponse(await classifyRelevance(msg.text));
+        break;
+      case "TEST_AI": {
+        // Ignore the cache and use the settings the popup just entered.
+        const s = msg.settings || (await getSettings());
+        const r = await classifyRelevance(
+          msg.text || "A quick highlight from last night's NBA basketball game.",
+          { ...s, aiEnabled: true }
+        );
+        sendResponse(r);
+        break;
+      }
       default:
         sendResponse({ ok: false, error: "unknown message" });
     }

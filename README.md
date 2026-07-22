@@ -50,6 +50,19 @@ bot / shadow-banned.
   **2-5 second** glance (biased toward ~2s) before moving on. Leave the list
   empty for fully organic watching. Every delay uses fractional-millisecond
   randomness so nothing lands on a round, robotic number.
+- **Topic / interest filter.** Describe what you're into ("NBA highlights, home
+  cooking, PC hardware, standup comedy"). Two modes:
+  - **Free & offline (default):** a keyword match — clips whose text mentions an
+    interest term are watched fully; others get the brief 2-5s glance. No key,
+    no limits, works offline.
+  - **AI (optional):** enable it and paste a free API key (**Groq** — fast and
+    with limits generous enough for a whole session; or **Google Gemini**). An
+    LLM judges each clip against your interests *by meaning*, so relevant clips
+    are watched fully and clearly off-topic ones are skipped after ~2s — even
+    when the caption doesn't contain your exact words. If the key is missing or
+    the provider rate-limits, it automatically falls back to the free offline
+    keyword match. Your key is stored locally; when AI is on, captions are sent
+    to the provider you pick.
 - **Human touches:** occasional cursor movement, a small random pause between
   videos, and a rare scroll back up — plus it **pauses when the tab is in the
   background** (a real person isn't watching a hidden tab).

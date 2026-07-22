@@ -99,8 +99,22 @@
     return {
       targetHashtags: Array.isArray(s.targetHashtags)
         ? s.targetHashtags.map((h) => String(h).toLowerCase().replace(/^#/, "").trim()).filter(Boolean)
-        : []
+        : [],
+      aiEnabled: !!s.aiEnabled,
+      interests: (s.interests || "").trim()
     };
+  }
+
+  // Ask the background worker to classify a clip against the user's interests.
+  function classifyViaBg(text) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: "CLASSIFY", text }, (res) => {
+          void chrome.runtime.lastError;
+          resolve(res || { ok: false });
+        });
+      } catch (e) { resolve({ ok: false }); }
+    });
   }
 
   // ---- Language detection (is this a US / English feed?) ------------------
@@ -178,6 +192,31 @@
     let m;
     while ((m = re.exec(text || "")) !== null) out.push(m[1].toLowerCase());
     return out;
+  }
+
+  // Free, offline keyword match: does the clip text mention any of the user's
+  // interest terms? Used on its own (no key needed) and as the AI fallback.
+  function matchesInterests(text, interests) {
+    if (!text || !interests) return false;
+    const hay = text.toLowerCase().replace(/[#@]/g, " ");
+    const terms = interests.toLowerCase().split(/[,\n;]+/)
+      .map((t) => t.trim()).filter((t) => t.length >= 2);
+    for (const term of terms) {
+      // Multi-word phrase: accept a plain substring hit.
+      if (term.length >= 4 && term.indexOf(" ") !== -1 && hay.indexOf(term) !== -1) {
+        return true;
+      }
+      // Otherwise match each word on a word boundary (so "nba" or "f1" hit as
+      // whole words but don't match inside unrelated words).
+      for (const w of term.split(/\s+/)) {
+        if (w.length < 2) continue;
+        const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp("(^|[^a-z0-9])" + esc + "([^a-z0-9]|$)").test(hay)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   // ---- DOM helpers --------------------------------------------------------
@@ -577,7 +616,8 @@
         // Classify language from ALL on-screen text (caption + author +
         // overlay/subtitle), not just hashtags, so a non-English clip is caught
         // even when its hashtags are English.
-        const lang = detectLanguage(activeText());
+        const clipText = activeText();
+        const lang = detectLanguage(clipText);
         const tags = extractHashtags(desc);
         const isTarget = settings.targetHashtags.length > 0 &&
           tags.some((t) => settings.targetHashtags.includes(t));
@@ -626,29 +666,62 @@
           continue; // don't watch/like a clip we rejected
         }
 
-        // --- Like handling (English clips, or a chosen target hashtag) ---
+        // --- Topic relevance (AI when enabled, else free offline keywords) ---
+        // relevance: true = matches interests, false = off-topic (hard skip),
+        // null = undecided -> hashtag/organic behavior.
+        let relevance = null;
+        let relevanceSrc = "";
+        const hasInterests = !!settings.interests;
+
+        if (settings.aiEnabled && hasInterests && !isTarget && clipText) {
+          await setStatus("AI: checking relevance...");
+          const r = await classifyViaBg(clipText);
+          if (r && r.ok) { relevance = !!r.relevant; relevanceSrc = "AI"; }
+          if (stopRequested) break;
+        }
+        // Free offline fallback (AI off, or AI errored/rate-limited): a caption
+        // that mentions an interest term is treated as relevant. Absence isn't
+        // a hard skip here - keyword matching is too weak to reject on.
+        if (relevance === null && hasInterests && !isTarget && clipText) {
+          if (matchesInterests(clipText, settings.interests)) {
+            relevance = true; relevanceSrc = "keyword";
+          }
+        }
+
+        const wantFull = isTarget || relevance === true;
+
+        // --- Like handling (English, target hashtag, or relevant topic) ---
         const freshState = await getState();
-        await maybeLike(freshState, lang === "en" || isTarget);
+        await maybeLike(freshState, lang === "en" || wantFull);
         if (stopRequested) break;
 
-        // --- 2) Target hashtag: watch fully, then a 1-10s pause ---
-        if (isTarget) {
+        if (relevance === false) {
+          // --- AI says off-topic: quick skip (~2s, biased low) ---
           const c = await getState();
           await patchState({
+            skippedIrrelevantCount: (c.skippedIrrelevantCount || 0) + 1,
+            status: "Off-topic - skipping"
+          });
+          await sleep(pickLow(CFG.briefWatchMs));
+        } else if (wantFull) {
+          // --- Relevant / target: watch fully, then a 1-10s pause ---
+          const c = await getState();
+          const why = isTarget ? "Target hashtag" :
+            (relevanceSrc === "AI" ? "AI: relevant" : "Interest match");
+          await patchState({
             targetViewsCount: (c.targetViewsCount || 0) + 1,
-            status: "Target hashtag - watching fully"
+            status: why + " - watching fully"
           });
           await waitForVideoEnd(video, CFG.maxWatchMs);
           if (stopRequested) break;
           await sleep(pick(CFG.targetPostEndDelayMs)); // 1-10s after it ends
-        } else if (settings.targetHashtags.length > 0) {
-          // --- 3a) Non-target while a filter is set: brief 2-5s glance,
-          // biased toward the low end, with occasional human lingering. ---
+        } else if (settings.targetHashtags.length > 0 || hasInterests) {
+          // --- Non-target while a hashtag filter is set: brief 2-5s glance ---
           await setStatus(`Browsing (${lang === "en" ? "EN" : "?"})`);
           if (Math.random() < 0.1) await sleep(pick([7000, 15000]));
           else await sleep(pickLow(CFG.briefWatchMs)); // ~closer to 2s
         } else {
-          // --- 3b) No filter configured: organic watch (end or random) ---
+          // --- Nothing configured: organic watch (end or random) ---
           await setStatus(`Watching (${lang === "en" ? "EN" : "?"})`);
           if (Math.random() < CFG.waitForEndProbability) {
             await waitForVideoEnd(video, CFG.maxWatchMs);

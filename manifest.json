@@ -7,7 +7,9 @@
     "storage",
     "alarms",
     "tabs",
-    "*://*.tiktok.com/*"
+    "*://*.tiktok.com/*",
+    "https://api.groq.com/*",
+    "https://generativelanguage.googleapis.com/*"
   ],
   "icons": {
     "16": "icon16.png",

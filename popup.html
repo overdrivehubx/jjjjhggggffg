@@ -33,11 +33,11 @@
       <span class="value" id="english">-</span>
     </div>
     <div class="cell">
-      <span class="label">Skipped non-EN</span>
+      <span class="label">Skipped</span>
       <span class="value" id="skipped">0</span>
     </div>
     <div class="cell">
-      <span class="label">Target views</span>
+      <span class="label">Watched full</span>
       <span class="value" id="targets">0</span>
     </div>
   </div>
@@ -52,6 +52,42 @@
       Target hashtags <span class="muted">(watched fully; others get a 2-5s glance)</span>
     </label>
     <textarea id="tags" rows="2" placeholder="e.g. fyp, comedy, nba, cooking"></textarea>
+
+    <label class="filter-label" for="interests">
+      Interests / topics
+      <span class="muted">(matched free &amp; offline; turn on AI below for smarter matching)</span>
+    </label>
+    <textarea id="interests" rows="2" placeholder="e.g. NBA highlights, home cooking, PC hardware, standup comedy"></textarea>
+
+    <div class="ai-block">
+      <label class="ai-toggle">
+        <input type="checkbox" id="aiEnabled" />
+        <span>Use AI for topic matching
+          <span class="muted">(understands meaning, not just words; skips off-topic clips)</span></span>
+      </label>
+      <div id="aiFields" class="ai-fields">
+        <div class="likes-row">
+          <label class="filter-label" for="aiProvider">Provider</label>
+          <select id="aiProvider">
+            <option value="groq">Groq (free, recommended)</option>
+            <option value="gemini">Google Gemini (free)</option>
+          </select>
+        </div>
+        <input id="aiApiKey" type="password" placeholder="Paste your free API key" autocomplete="off" />
+        <div class="filter-row">
+          <span class="saved" id="aiTestResult"></span>
+          <button id="testBtn" class="ghost">Test AI</button>
+        </div>
+        <p class="hint tiny" id="aiHint">
+          Groq key: console.groq.com/keys &nbsp;|&nbsp; Gemini key:
+          aistudio.google.com/apikey. Key is stored locally on your device.
+          When AI is on, video captions are sent to the provider you choose.
+          If the key is missing or rate-limited, it falls back to the free
+          offline keyword match.
+        </p>
+      </div>
+    </div>
+
     <div class="filter-row">
       <span class="saved" id="saved"></span>
       <button id="saveBtn" class="ghost">Save settings</button>

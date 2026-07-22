@@ -15,6 +15,13 @@ const els = {
   targets: document.getElementById("targets"),
   tags: document.getElementById("tags"),
   likesInput: document.getElementById("likesInput"),
+  aiEnabled: document.getElementById("aiEnabled"),
+  aiFields: document.getElementById("aiFields"),
+  aiProvider: document.getElementById("aiProvider"),
+  aiApiKey: document.getElementById("aiApiKey"),
+  interests: document.getElementById("interests"),
+  testBtn: document.getElementById("testBtn"),
+  aiTestResult: document.getElementById("aiTestResult"),
   saved: document.getElementById("saved"),
   saveBtn: document.getElementById("saveBtn"),
   startBtn: document.getElementById("startBtn"),
@@ -66,22 +73,41 @@ function clampLikes(v) {
   return n;
 }
 
+function syncAiFields() {
+  els.aiFields.classList.toggle("disabled", !els.aiEnabled.checked);
+}
+
+function currentSettings() {
+  return {
+    targetHashtags: parseTags(els.tags.value),
+    likesPerSession: clampLikes(els.likesInput.value),
+    interests: els.interests.value.trim(),
+    aiEnabled: !!els.aiEnabled.checked,
+    aiProvider: els.aiProvider.value,
+    aiApiKey: els.aiApiKey.value.trim()
+  };
+}
+
 async function loadSettings() {
   const data = await storageGet(SETTINGS_KEY);
   const s = data[SETTINGS_KEY] || {};
-  const tags = Array.isArray(s.targetHashtags) ? s.targetHashtags : [];
-  els.tags.value = tags.join(", ");
+  els.tags.value = Array.isArray(s.targetHashtags) ? s.targetHashtags.join(", ") : "";
   els.likesInput.value = typeof s.likesPerSession === "number" ? s.likesPerSession : 2;
+  els.interests.value = s.interests || "";
+  els.aiEnabled.checked = !!s.aiEnabled;
+  els.aiProvider.value = s.aiProvider === "gemini" ? "gemini" : "groq";
+  els.aiApiKey.value = s.aiApiKey || "";
+  syncAiFields();
 }
 
 async function saveSettings() {
-  const targetHashtags = parseTags(els.tags.value);
-  const likesPerSession = clampLikes(els.likesInput.value);
-  await storageSet({ [SETTINGS_KEY]: { targetHashtags, likesPerSession } });
-  els.tags.value = targetHashtags.join(", ");
-  els.likesInput.value = likesPerSession;
+  const s = currentSettings();
+  await storageSet({ [SETTINGS_KEY]: s });
+  els.tags.value = s.targetHashtags.join(", ");
+  els.likesInput.value = s.likesPerSession;
+  const mode = s.aiEnabled ? "AI" : (s.interests ? "keywords" : "off");
   els.saved.textContent =
-    `Saved: ${likesPerSession} like(s), ${targetHashtags.length} hashtag(s)`;
+    `Saved: ${s.likesPerSession} like(s), topics ${mode}`;
   setTimeout(() => { els.saved.textContent = ""; }, 2500);
 }
 
@@ -121,7 +147,8 @@ function render(state) {
     ? `${Math.round((en / watched) * 100)}%`
     : "-";
 
-  els.skipped.textContent = state.skippedNonEnCount || 0;
+  els.skipped.textContent =
+    (state.skippedNonEnCount || 0) + (state.skippedIrrelevantCount || 0);
   els.targets.textContent = state.targetViewsCount || 0;
 
   if (state.warning) {
@@ -140,6 +167,34 @@ async function refresh() {
 els.saveBtn.addEventListener("click", saveSettings);
 els.tags.addEventListener("blur", saveSettings);
 els.likesInput.addEventListener("change", saveSettings);
+els.interests.addEventListener("blur", saveSettings);
+els.aiProvider.addEventListener("change", saveSettings);
+els.aiApiKey.addEventListener("blur", saveSettings);
+els.aiEnabled.addEventListener("change", () => { syncAiFields(); saveSettings(); });
+
+els.testBtn.addEventListener("click", async () => {
+  const s = currentSettings();
+  if (!s.aiApiKey || !s.interests) {
+    els.aiTestResult.textContent = "Enter interests + API key first";
+    return;
+  }
+  els.aiTestResult.textContent = "Testing...";
+  els.testBtn.disabled = true;
+  await saveSettings();
+  const res = await new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: "TEST_AI", settings: s }, (r) => {
+      void chrome.runtime.lastError; resolve(r || { ok: false });
+    });
+  });
+  els.testBtn.disabled = false;
+  if (res && res.ok) {
+    els.aiTestResult.textContent =
+      `OK - sample judged ${res.relevant ? "relevant" : "not relevant"}`;
+  } else {
+    const why = (res && res.reason) || "no response";
+    els.aiTestResult.textContent = `Failed: ${why}`;
+  }
+});
 
 els.startBtn.addEventListener("click", async () => {
   els.startBtn.disabled = true;

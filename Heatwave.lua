@@ -18,6 +18,10 @@ local cfg = {
 	antiAFK    = true,
 	farmSpeed  = 30,    -- studs/sec-ish, higher = snappier tweens
 	loopDelay  = 0.18,
+	-- what the collectible is called in-game. the summer event renamed
+	-- coins to "beach balls"; we match any of these (lowercase substrings)
+	-- against container/part names, so exact casing/spelling doesn't matter.
+	targetNames = { "beachball", "beach", "ball", "coin", "collect" },
 }
 
 local stats = {
@@ -528,7 +532,7 @@ end
 -- build the panel
 --------------------------------------------------------------------
 sectionLabel("Farming")
-toggle("Auto Farm", "grab every coin on the map", cfg.autoFarm, function(s)
+toggle("Auto Farm", "grab every beach ball on the map", cfg.autoFarm, function(s)
 	cfg.autoFarm = s
 	TweenService:Create(statusDot, TweenInfo.new(0.2), {
 		BackgroundColor3 = s and Color3.fromRGB(70, 200, 120) or C.inkSoft,
@@ -544,7 +548,7 @@ toggle("Anti AFK", "never get kicked for idling", cfg.antiAFK, function(s)
 end)
 
 sectionLabel("Session")
-local coinStat = statRow("Coins collected", 0)
+local coinStat = statRow("Beach balls", 0)
 local timeStat = statRow("Time active", "0m 0s")
 
 --==================================================================
@@ -674,23 +678,41 @@ end
 
 local roundActive = false
 
+-- does a name look like our collectible? (case/spelling independent)
+local function matchesTarget(nm)
+	nm = string.lower(nm)
+	for _, pat in ipairs(cfg.targetNames) do
+		if string.find(nm, pat, 1, true) then return true end
+	end
+	return false
+end
+
 do
 	local gp = ReplicatedStorage:FindFirstChild("Remotes")
 	gp = gp and gp:FindFirstChild("Gameplay")
 	if gp then
-		local coinEv  = gp:FindFirstChild("CoinCollected")
+		-- counter remote: prefer the old name, else any RemoteEvent that
+		-- looks like a "...Collected" event (BeachBallCollected, etc.)
+		local collectEv = gp:FindFirstChild("CoinCollected")
+		if not collectEv then
+			for _, r in ipairs(gp:GetChildren()) do
+				if r:IsA("RemoteEvent") and string.find(string.lower(r.Name), "collect") then
+					collectEv = r
+					break
+				end
+			end
+		end
 		local startEv = gp:FindFirstChild("RoundStart")
-		local endEv   = gp:FindFirstChild("RoundEndFade")
+		local endEv   = gp:FindFirstChild("RoundEndFade") or gp:FindFirstChild("RoundEnd")
 
-		if coinEv then
-			coinEv.OnClientEvent:Connect(function(_, current)
+		if collectEv then
+			collectEv.OnClientEvent:Connect(function(_, current)
 				if typeof(current) == "number" then
 					stats.coins = current
-					coinStat.Text = tostring(current)
 				else
 					stats.coins += 1
-					coinStat.Text = tostring(stats.coins)
 				end
+				coinStat.Text = tostring(stats.coins)
 			end)
 		end
 		if startEv then
@@ -702,29 +724,46 @@ do
 	end
 end
 
-local function nearestCoin()
+local function nearestTarget()
 	local hrp = root()
 	local best, bestDist = nil, math.huge
+	local function consider(part)
+		if part:IsA("BasePart") and part:FindFirstChild("TouchInterest") then
+			local d = (hrp.Position - part.Position).Magnitude
+			if d < bestDist then best, bestDist = part, d end
+		end
+	end
+
+	-- 1) look inside containers whose name matches (Map.CoinContainer,
+	--    Map.BeachBallContainer, a top-level Balls folder, ...)
 	for _, m in ipairs(workspace:GetChildren()) do
-		local container = m:FindFirstChild("CoinContainer")
-		if container then
-			for _, coin in ipairs(container:GetChildren()) do
-				if coin:IsA("BasePart") and coin:FindFirstChild("TouchInterest") then
-					local d = (hrp.Position - coin.Position).Magnitude
-					if d < bestDist then
-						best, bestDist = coin, d
-					end
-				end
+		if matchesTarget(m.Name) then
+			for _, p in ipairs(m:GetChildren()) do consider(p) end
+		end
+		for _, c in ipairs(m:GetChildren()) do
+			if (c:IsA("Folder") or c:IsA("Model")) and matchesTarget(c.Name) then
+				for _, p in ipairs(c:GetChildren()) do consider(p) end
 			end
 		end
 	end
+
+	-- 2) fallback: any touchable part named like the target anywhere on the map
+	if not best then
+		for _, p in ipairs(workspace:GetDescendants()) do
+			if p:IsA("BasePart") and p:FindFirstChild("TouchInterest") and matchesTarget(p.Name) then
+				local d = (hrp.Position - p.Position).Magnitude
+				if d < bestDist then best, bestDist = p, d end
+			end
+		end
+	end
+
 	return best, bestDist
 end
 
 task.spawn(function()
 	while true do
 		if cfg.autoFarm and roundActive then
-			local coin, dist = nearestCoin()
+			local coin, dist = nearestTarget()
 			if coin then
 				local hrp = root()
 				-- always glide with a tween (no instant teleport -> no anti-cheat kick)

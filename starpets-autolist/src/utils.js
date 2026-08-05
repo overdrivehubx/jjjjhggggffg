@@ -94,17 +94,36 @@
    * Поиск кликабельного элемента по списку фраз.
    * Предпочитает точное совпадение и самый глубокий (компактный) элемент.
    */
-  function findByText(root, phrases, { exact = false, requireClickable = true, maxLen = 60 } = {}) {
-    if (!root || !phrases || !phrases.length) return null;
+  function findByText(root, phrases, opts = {}) {
+    const all = scoreByText(root, phrases, opts);
+    return all.length ? all[0].el : null;
+  }
+
+  /**
+   * Все подходящие элементы (самые глубокие совпадения, без вложенных дублей).
+   * Нужно, когда в окне несколько одинаковых кнопок — например «Выбрать всё»
+   * у каждого предмета в списке.
+   */
+  function findAllByText(root, phrases, opts = {}) {
+    const scored = scoreByText(root, phrases, opts);
+    const els = scored.map((s) => s.el);
+    // если элемент содержит другой найденный — оставляем вложенный
+    return els.filter((el) => !els.some((other) => other !== el && el.contains(other)));
+  }
+
+  function scoreByText(root, phrases, { exact = false, requireClickable = true, maxLen = 60, exclude = null } = {}) {
+    if (!root || !phrases || !phrases.length) return [];
     const wanted = phrases.map(norm).filter(Boolean);
     const scope = root === document ? document.body : root;
-    if (!scope) return null;
+    if (!scope) return [];
     const nodes = [scope, ...scope.querySelectorAll(CLICKABLE)];
-    let best = null;
-    let bestScore = -1;
+    const hits = [];
 
     for (const el of nodes) {
       if (!isVisible(el) || isDisabled(el)) continue;
+      if (exclude && exclude(el)) continue;
+      let best = null;
+      let bestScore = -1;
       const own = ownText(el);
       const full = norm(el.textContent);
       const label = norm(el.getAttribute('aria-label') || el.getAttribute('title') || el.value || '');
@@ -126,8 +145,10 @@
           }
         }
       }
+      if (best && bestScore >= 10) hits.push({ el: best, score: bestScore });
     }
-    return bestScore >= 10 ? best : null;
+    hits.sort((a, b) => b.score - a.score);
+    return hits;
   }
 
   function depth(el) {
@@ -222,6 +243,7 @@
     ownText,
     textOf,
     findByText,
+    findAllByText,
     looksClickable,
     realClick,
     setInputValue,

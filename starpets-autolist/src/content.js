@@ -60,9 +60,11 @@
             cards: cards.length,
             sample: cards[0] ? SP.textOf(cards[0]).slice(0, 60) : '',
             cardSelector: cards[0] ? SP.buildSelector(cards[0]) : '',
+            selected: cards.filter(SP.isCardSelected).length,
+            bulk: !!SP.findBulkSubmit(s, cards),
             modal: !!modal,
-            submit: modal ? !!SP.findSubmit(modal, s) : false,
-            selectAll: modal ? !!SP.findSelectAll(modal, s) : false,
+            submit: modal ? !!SP.findModalSubmit(modal, s) : false,
+            selectAll: modal ? SP.findAllSelectAll(modal, s).length : 0,
           });
           break;
         }

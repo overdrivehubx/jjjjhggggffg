@@ -1,7 +1,7 @@
 /* Поиск карточек предметов, модального окна и управляющих элементов. */
 (() => {
   const SP = (window.__SP = window.__SP || {});
-  const { norm, isVisible, findByText, textOf } = SP;
+  const { norm, isVisible, findByText, findAllByText, looksClickable, textOf } = SP;
 
   const MODAL_HINT = /(modal|dialog|popup|drawer|overlay|sheet)/i;
 
@@ -63,7 +63,9 @@
       if (!cls) continue;
       if (modal && modal.contains(el)) continue;
       if (!el.querySelector('img')) continue;
-      if (el.querySelector('input,textarea,select')) continue;
+      // чекбокс выделения внутри карточки — это нормально,
+      // а вот поля ввода/списки означают форму или окно, а не карточку
+      if (el.querySelector('input:not([type="checkbox"]):not([type="radio"]),textarea,select')) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 60 || r.height < 60 || r.width > 520 || r.height > 520) continue;
       const st = getComputedStyle(el);
@@ -124,10 +126,129 @@
     return null;
   }
 
+  /**
+   * Селекторы из «пипетки» строятся от документа (div.grid > div.card > span.check),
+   * поэтому внутри карточки/окна ищем и по полному пути, и по последнему звену.
+   */
+  function queryIn(root, sel) {
+    if (!sel || !root) return null;
+    try {
+      const el = root.querySelector(sel);
+      if (el) return el;
+    } catch (_) {}
+    const last = sel.split('>').pop().trim();
+    if (!last) return null;
+    try {
+      if (root.matches && root.matches(last)) return root;
+      return root.querySelector(last);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function queryAllIn(root, sel) {
+    if (!sel || !root) return [];
+    const out = new Set();
+    const push = (list) => {
+      for (const el of list) if (root === el || root.contains(el)) out.add(el);
+    };
+    try {
+      push(root.querySelectorAll(sel));
+      push(document.querySelectorAll(sel)); // полный путь от документа
+    } catch (_) {}
+    if (!out.size) {
+      const last = sel.split('>').pop().trim();
+      try {
+        if (last) push(root.querySelectorAll(last));
+      } catch (_) {}
+    }
+    return [...out];
+  }
+
+  /** Карточка выделена? (чекбокс, aria или класс вида card--selected / card_active) */
+  function isCardSelected(card) {
+    const box = card.querySelector('input[type="checkbox"],input[type="radio"]');
+    if (box) return box.checked;
+    if (card.getAttribute('aria-selected') === 'true' || card.getAttribute('aria-checked') === 'true') return true;
+    const cls = norm(typeof card.className === 'string' ? card.className : '').replace(/[_-]+/g, ' ');
+    if (/\b(is )?(selected|active|checked|chosen|picked)\b/.test(cls)) return true;
+    // некоторые сайты вешают класс на внутреннюю обёртку
+    const inner = card.firstElementChild;
+    if (inner) {
+      const icls = norm(typeof inner.className === 'string' ? inner.className : '').replace(/[_-]+/g, ' ');
+      if (/\b(is )?(selected|active|checked|chosen|picked)\b/.test(icls)) return true;
+    }
+    return false;
+  }
+
+  /** По чему кликать, чтобы выделить карточку. */
+  function cardClickTarget(card, settings) {
+    if (settings.cardSelectSelector) {
+      const el = queryIn(card, settings.cardSelectSelector);
+      if (el && isVisible(el)) return el;
+    }
+    const box = card.querySelector('input[type="checkbox"]');
+    if (box && isVisible(box)) return box;
+    return card;
+  }
+
+  /**
+   * Кнопка «Выставить» на самой странице (не в окне) — та, что открывает
+   * окно выставления для выделенных предметов.
+   */
+  function findBulkSubmit(settings, cards) {
+    if (settings.bulkSubmitSelector) {
+      const el = document.querySelector(settings.bulkSubmitSelector);
+      return el && isVisible(el) ? el : null;
+    }
+    const inCard = (el) => cards && cards.some((c) => c.contains(el));
+    const hits = findAllByText(document.body, settings.submitTexts, { exclude: inCard }).filter(looksClickable);
+    if (!hits.length) return null;
+    // кнопка действия обычно внизу экрана, в панели с выбранными предметами
+    hits.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+    return hits[0];
+  }
+
+  /** Кнопка подтверждения внутри окна (обычно нижняя). */
+  function findModalSubmit(modal, settings) {
+    if (settings.submitSelector) {
+      const el = queryIn(modal, settings.submitSelector) || document.querySelector(settings.submitSelector);
+      return el && isVisible(el) ? el : null;
+    }
+    const hits = findAllByText(modal, settings.submitTexts).filter(looksClickable);
+    if (!hits.length) return findByText(modal, settings.submitTexts);
+    hits.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+    return hits[0];
+  }
+
+  /** Все кнопки «Выбрать всё» в окне — по одной на предмет со стопкой. */
+  function findAllSelectAll(root, settings) {
+    if (settings.selectAllSelector) {
+      return queryAllIn(root, settings.selectAllSelector).filter(isVisible);
+    }
+    const byText = findAllByText(root, settings.selectAllTexts);
+    if (byText.length) return byText;
+    return [...root.querySelectorAll('input[type="checkbox"]')].filter((box) => {
+      if (!isVisible(box)) return false;
+      const around = norm((box.closest('label') || box.parentElement || box).textContent);
+      return settings.selectAllTexts.some((p) => around.includes(norm(p)));
+    });
+  }
+
+  /** Все поля цены в окне. */
+  function findAllPriceInputs(root) {
+    return [...root.querySelectorAll('input')].filter((i) => {
+      if (!isVisible(i)) return false;
+      const label = i.closest('label');
+      const hint = norm([i.name, i.placeholder, i.getAttribute('aria-label'), label && label.textContent].filter(Boolean).join(' '));
+      return /цен|price|стоим/.test(hint) || i.type === 'number';
+    });
+  }
+
   /** Кнопка/чекбокс «выбрать всё». */
   function findSelectAll(root, settings) {
     if (settings.selectAllSelector) {
-      const el = root.querySelector(settings.selectAllSelector) || document.querySelector(settings.selectAllSelector);
+      const el = queryIn(root, settings.selectAllSelector) || document.querySelector(settings.selectAllSelector);
       return el && isVisible(el) ? el : null;
     }
     const byText = findByText(root, settings.selectAllTexts);
@@ -152,7 +273,7 @@
 
   /** Поле цены внутри окна. */
   function findPriceInput(root, settings) {
-    if (settings.priceInputSelector) return root.querySelector(settings.priceInputSelector) || document.querySelector(settings.priceInputSelector);
+    if (settings.priceInputSelector) return queryIn(root, settings.priceInputSelector) || document.querySelector(settings.priceInputSelector);
     const inputs = [...root.querySelectorAll('input')].filter(isVisible);
     const priced = inputs.find((i) => {
       const label = i.id ? root.querySelector(`label[for="${CSS.escape(i.id)}"]`) : null;
@@ -179,7 +300,7 @@
 
   function findSubmit(root, settings) {
     if (settings.submitSelector) {
-      const el = root.querySelector(settings.submitSelector) || document.querySelector(settings.submitSelector);
+      const el = queryIn(root, settings.submitSelector) || document.querySelector(settings.submitSelector);
       return el && isVisible(el) ? el : null;
     }
     return findByText(root, settings.submitTexts);
@@ -193,9 +314,17 @@
     fingerprint,
     shouldSkipCard,
     findSelectAll,
+    findAllSelectAll,
     isSelectAllActive,
     findPriceInput,
+    findAllPriceInputs,
     findQuantityInput,
     findSubmit,
+    findModalSubmit,
+    findBulkSubmit,
+    isCardSelected,
+    cardClickTarget,
+    queryIn,
+    queryAllIn,
   });
 })();

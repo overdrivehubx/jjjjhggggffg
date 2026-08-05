@@ -14,6 +14,24 @@
     </p>
 
     <section>
+      <h2>Сценарий</h2>
+      <label class="wide">
+        <span>Как сайт принимает выставление</span>
+        <select data-key="flow">
+          <option value="batch">Пакетный: выделить несколько → «Выставить» → «Выбрать всё» → «Выставить»</option>
+          <option value="assist">Полуавтомат: предметы выделяете вы, остальное жмёт расширение</option>
+          <option value="single">По одному: клик по карточке открывает окно предмета</option>
+        </select>
+      </label>
+      <div class="grid">
+        <label><span>Предметов в партии</span><input type="number" data-key="batchSize" min="1" /></label>
+        <label><span>Пауза между выделением, мс</span><input type="number" data-key="selectDelay" min="0" /></label>
+        <label><span>Ждать подтверждения выделения, мс</span><input type="number" data-key="selectVerifyTimeout" min="100" /></label>
+        <label><span>Проходов по «Выбрать всё»</span><input type="number" data-key="selectAllPasses" min="1" /></label>
+      </div>
+    </section>
+
+    <section>
       <h2>Поведение</h2>
       <label class="row"><input type="checkbox" data-key="dryRun" /><span>Тестовый режим — кликать всё, кроме подтверждения выставления</span></label>
       <label class="row"><input type="checkbox" data-key="setQuantityToMax" /><span>Если нет «Выбрать всё» — ставить максимум в поле количества</span></label>
@@ -42,9 +60,11 @@
     <section>
       <h2>Селекторы (необязательно)</h2>
       <div class="sel"><label class="wide"><span>Карточка предмета</span><input type="text" data-key="itemSelector" /></label><button data-pick="itemSelector" data-label="карточка предмета">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Куда кликать на карточке, чтобы выделить</span><input type="text" data-key="cardSelectSelector" /></label><button data-pick="cardSelectSelector" data-label="место клика для выделения">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Кнопка «Выставить» на странице</span><input type="text" data-key="bulkSubmitSelector" /></label><button data-pick="bulkSubmitSelector" data-label="кнопка «Выставить» на странице">Указать</button></div>
       <div class="sel"><label class="wide"><span>Окно предмета</span><input type="text" data-key="modalSelector" /></label><button data-pick="modalSelector" data-label="окно предмета">Указать</button></div>
       <div class="sel"><label class="wide"><span>Кнопка «Выбрать всё»</span><input type="text" data-key="selectAllSelector" /></label><button data-pick="selectAllSelector" data-label="кнопка «Выбрать всё»">Указать</button></div>
-      <div class="sel"><label class="wide"><span>Кнопка выставления</span><input type="text" data-key="submitSelector" /></label><button data-pick="submitSelector" data-label="кнопка выставления">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Кнопка подтверждения в окне</span><input type="text" data-key="submitSelector" /></label><button data-pick="submitSelector" data-label="кнопка подтверждения в окне">Указать</button></div>
       <div class="sel"><label class="wide"><span>Поле цены</span><input type="text" data-key="priceInputSelector" /></label><button data-pick="priceInputSelector" data-label="поле цены">Указать</button></div>
     </section>
 

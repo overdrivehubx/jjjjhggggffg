@@ -34,7 +34,7 @@ h1 { font-size: 14px; margin: 0; }
 .field { display: block; margin-bottom: 10px; }
 .field > span { display: block; font-size: 11px; opacity: .65; margin-bottom: 4px; }
 .two { display: flex; gap: 6px; }
-input[type="number"] {
+select, input[type="number"] {
   width: 100%; padding: 6px 8px; border-radius: 7px;
   border: 1px solid #2b3140; background: #11141b; color: #e8ecf4; font: inherit;
 }

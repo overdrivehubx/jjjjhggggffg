@@ -22,6 +22,20 @@
 
     <p id="detected" class="muted">Карточек на странице: —</p>
 
+    <label class="field">
+      <span>Режим</span>
+      <select id="flow">
+        <option value="batch">Пакетный (выделить → Выставить → Выбрать всё → Выставить)</option>
+        <option value="assist">Полуавтомат (выделяю я, жмёт расширение)</option>
+        <option value="single">По одному (клик открывает окно предмета)</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span>Предметов в партии</span>
+      <input type="number" id="batchSize" min="1" step="1" />
+    </label>
+
     <label class="switch">
       <input type="checkbox" id="dryRun" />
       <span>Тестовый режим (без выставления)</span>

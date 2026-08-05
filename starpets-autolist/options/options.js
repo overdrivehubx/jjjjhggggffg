@@ -1,6 +1,14 @@
 const KEY = 'sp_autolist_settings';
 
 const DEFAULTS = {
+  flow: 'batch',
+  batchSize: 10,
+  selectDelay: 220,
+  selectVerifyTimeout: 700,
+  selectAllPasses: 4,
+  manualWaitTimeout: 180000,
+  cardSelectSelector: '',
+  bulkSubmitSelector: '',
   dryRun: true,
   limit: 0,
   itemDelayMin: 700,

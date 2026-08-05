@@ -53,6 +53,8 @@ function renderRunning(running) {
 async function refresh() {
   const s = await getSettings();
   $('dryRun').checked = s.dryRun !== false;
+  $('flow').value = s.flow || 'batch';
+  $('batchSize').value = s.batchSize ?? 10;
   $('limit').value = s.limit ?? 0;
   $('itemDelayMin').value = s.itemDelayMin ?? 700;
   $('itemDelayMax').value = s.itemDelayMax ?? 1400;
@@ -80,7 +82,9 @@ $('detect').onclick = async () => {
   if (!r) return;
   log(`Карточек: ${r.cards}${r.sample ? ' · пример: ' + r.sample : ''}`, r.cards ? 'ok' : 'err');
   if (r.cardSelector) log('Селектор карточки: ' + r.cardSelector);
-  if (r.modal) log(`Открыто окно · кнопка выставления: ${r.submit ? 'да' : 'нет'} · «выбрать всё»: ${r.selectAll ? 'да' : 'нет'}`);
+  log(`Выделено сейчас: ${r.selected} · кнопка «Выставить» на странице: ${r.bulk ? 'найдена' : 'нет'}`, r.bulk ? 'ok' : '');
+  if (r.modal) log(`Открыто окно · подтверждение: ${r.submit ? 'да' : 'нет'} · кнопок «выбрать всё»: ${r.selectAll}`);
+  else log('Окно сейчас закрыто — для проверки кнопок в окне откройте его вручную');
 };
 $('options').onclick = () => chrome.runtime.openOptionsPage();
 
@@ -88,7 +92,9 @@ $('dryRun').onchange = (e) => {
   $('warn').classList.toggle('hidden', !e.target.checked);
   patchSettings({ dryRun: e.target.checked });
 };
-for (const id of ['limit', 'itemDelayMin', 'itemDelayMax']) {
+$('flow').onchange = (e) => patchSettings({ flow: e.target.value });
+
+for (const id of ['limit', 'itemDelayMin', 'itemDelayMax', 'batchSize']) {
   $(id).onchange = (e) => patchSettings({ [id]: Math.max(0, parseInt(e.target.value, 10) || 0) });
 }
 

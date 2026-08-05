@@ -1,0 +1,12 @@
+{
+  "name": "starpets-autolist",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Расширение Chrome для автовыставления предметов на Starpets (MM2)",
+  "scripts": {
+    "test": "node test/suite.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

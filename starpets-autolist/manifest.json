@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Starpets Auto-List (MM2)",
+  "version": "1.0.0",
+  "description": "Автовыставление предметов на Starpets по минимальной рыночной цене (цена по умолчанию) с авто-нажатием «Выбрать всё».",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://starpets.gg/*",
+    "https://*.starpets.gg/*",
+    "https://starpets.com/*",
+    "https://*.starpets.com/*"
+  ],
+  "action": {
+    "default_title": "Starpets Auto-List",
+    "default_popup": "popup/popup.html"
+  },
+  "options_page": "options/options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://starpets.gg/*",
+        "https://*.starpets.gg/*",
+        "https://starpets.com/*",
+        "https://*.starpets.com/*"
+      ],
+      "js": [
+        "src/utils.js",
+        "src/config.js",
+        "src/finder.js",
+        "src/hud.js",
+        "src/picker.js",
+        "src/runner.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

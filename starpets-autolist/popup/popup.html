@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="popup.css" />
+    <title>Starpets Auto-List</title>
+  </head>
+  <body>
+    <header>
+      <i id="dot"></i>
+      <h1>Starpets Auto-List</h1>
+    </header>
+
+    <div id="warn" class="warn hidden">Тестовый режим — предметы не выставляются</div>
+    <div id="offsite" class="warn hidden">Откройте вкладку с сайтом starpets и обновите страницу</div>
+
+    <div class="stats">
+      <div><b id="listed">0</b><span>выставлено</span></div>
+      <div><b id="skipped">0</b><span>пропущено</span></div>
+      <div><b id="failed">0</b><span>ошибок</span></div>
+    </div>
+
+    <p id="detected" class="muted">Карточек на странице: —</p>
+
+    <label class="switch">
+      <input type="checkbox" id="dryRun" />
+      <span>Тестовый режим (без выставления)</span>
+    </label>
+
+    <label class="field">
+      <span>Лимит предметов (0 — все)</span>
+      <input type="number" id="limit" min="0" step="1" />
+    </label>
+
+    <label class="field">
+      <span>Пауза между предметами, мс</span>
+      <div class="two">
+        <input type="number" id="itemDelayMin" min="0" step="50" />
+        <input type="number" id="itemDelayMax" min="0" step="50" />
+      </div>
+    </label>
+
+    <div class="btns">
+      <button id="start" class="primary">Старт</button>
+      <button id="stop" class="danger hidden">Стоп</button>
+    </div>
+    <div class="btns">
+      <button id="detect" class="ghost">Проверить страницу</button>
+      <button id="options" class="ghost">Настройки</button>
+    </div>
+
+    <div id="log" class="log"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Настройки · Starpets Auto-List</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <h1>Starpets Auto-List — настройки</h1>
+    <p class="muted">
+      Селекторы можно не заполнять: расширение само ищет карточки и кнопки по тексту.
+      Заполняйте, только если автоопределение промахивается. Кнопка «Указать» включает
+      пипетку на активной вкладке starpets — просто кликните по нужному элементу.
+    </p>
+
+    <section>
+      <h2>Поведение</h2>
+      <label class="row"><input type="checkbox" data-key="dryRun" /><span>Тестовый режим — кликать всё, кроме подтверждения выставления</span></label>
+      <label class="row"><input type="checkbox" data-key="setQuantityToMax" /><span>Если нет «Выбрать всё» — ставить максимум в поле количества</span></label>
+      <label class="row"><input type="checkbox" data-key="clickMinPriceButton" /><span>Нажимать кнопку «минимальная цена», если она есть</span></label>
+      <label class="row"><input type="checkbox" data-key="requirePrice" /><span>Не выставлять, если поле цены пустое</span></label>
+      <label class="row"><input type="checkbox" data-key="autoScroll" /><span>Подгружать список прокруткой вниз</span></label>
+
+      <div class="grid">
+        <label><span>Лимит предметов (0 — все)</span><input type="number" data-key="limit" min="0" /></label>
+        <label><span>Пауза между предметами, мин (мс)</span><input type="number" data-key="itemDelayMin" min="0" /></label>
+        <label><span>Пауза между предметами, макс (мс)</span><input type="number" data-key="itemDelayMax" min="0" /></label>
+        <label><span>Пауза между кликами (мс)</span><input type="number" data-key="actionDelay" min="0" /></label>
+        <label><span>Таймаут окна (мс)</span><input type="number" data-key="modalTimeout" min="500" /></label>
+        <label><span>Авто-стоп после N ошибок подряд</span><input type="number" data-key="maxConsecutiveErrors" min="1" /></label>
+        <label><span>Попыток прокрутки</span><input type="number" data-key="maxScrollAttempts" min="0" /></label>
+        <label><span>Ожидание после прокрутки (мс)</span><input type="number" data-key="scrollWait" min="0" /></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Фильтр предметов</h2>
+      <label class="wide"><span>Обрабатывать только карточки, содержащие текст</span><input type="text" data-key="nameFilter" placeholder="например: knife" /></label>
+      <label class="wide"><span>Пропускать карточки с текстом (через запятую)</span><input type="text" data-key="skipTexts" data-list /></label>
+    </section>
+
+    <section>
+      <h2>Селекторы (необязательно)</h2>
+      <div class="sel"><label class="wide"><span>Карточка предмета</span><input type="text" data-key="itemSelector" /></label><button data-pick="itemSelector" data-label="карточка предмета">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Окно предмета</span><input type="text" data-key="modalSelector" /></label><button data-pick="modalSelector" data-label="окно предмета">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Кнопка «Выбрать всё»</span><input type="text" data-key="selectAllSelector" /></label><button data-pick="selectAllSelector" data-label="кнопка «Выбрать всё»">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Кнопка выставления</span><input type="text" data-key="submitSelector" /></label><button data-pick="submitSelector" data-label="кнопка выставления">Указать</button></div>
+      <div class="sel"><label class="wide"><span>Поле цены</span><input type="text" data-key="priceInputSelector" /></label><button data-pick="priceInputSelector" data-label="поле цены">Указать</button></div>
+    </section>
+
+    <section>
+      <h2>Тексты кнопок (через запятую)</h2>
+      <label class="wide"><span>«Выбрать всё»</span><input type="text" data-key="selectAllTexts" data-list /></label>
+      <label class="wide"><span>Выставить / продать</span><input type="text" data-key="submitTexts" data-list /></label>
+      <label class="wide"><span>Подтверждение</span><input type="text" data-key="confirmTexts" data-list /></label>
+      <label class="wide"><span>Закрыть окно</span><input type="text" data-key="closeTexts" data-list /></label>
+      <label class="wide"><span>Минимальная цена</span><input type="text" data-key="minPriceTexts" data-list /></label>
+    </section>
+
+    <div class="actions">
+      <button id="save" class="primary">Сохранить</button>
+      <button id="reset" class="ghost">Сбросить всё</button>
+      <span id="msg"></span>
+    </div>
+
+    <script src="options.js"></script>
+  </body>
+</html>

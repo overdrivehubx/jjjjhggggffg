@@ -28,6 +28,9 @@
   .log div:last-child { border-bottom:0; }
   .log .err { color:#ff8a80; }
   .log .ok { color:#8ce99a; }
+  .opt { display:flex; align-items:center; gap:7px; margin-top:8px; cursor:pointer; user-select:none; }
+  .opt input { width:15px; height:15px; accent-color:#ffd479; flex:none; margin:0; cursor:pointer; }
+  .opt span { font-size:11px; }
   .btns { display:flex; gap:6px; margin-top:8px; }
   button { flex:1; cursor:pointer; border:0; border-radius:8px; padding:7px 8px; font-weight:600; font-size:12px; color:#0d1016; background:#3ddc84; }
   button.stop { background:#ff6b6b; color:#1a0c0c; }
@@ -52,6 +55,7 @@
             </div>
             <div class="status">Ожидание</div>
             <div class="log"></div>
+            <label class="opt"><input type="checkbox" class="dry" /><span>Тестовый режим (без выставления)</span></label>
             <div class="btns">
               <button class="start">Старт</button>
               <button class="stop hidden">Стоп</button>
@@ -63,6 +67,18 @@
       this.$('.min').onclick = () => this.$('.body').classList.toggle('hidden');
       this.$('.start').onclick = () => SP.runner && SP.runner.start();
       this.$('.stop').onclick = () => SP.runner && SP.runner.stop('остановлено вручную');
+      this.$('.dry').onchange = (e) => this.onDryRunToggle(e.target.checked);
+    }
+
+    /** Переключение тестового режима прямо с панели. */
+    async onDryRunToggle(on) {
+      this.setDryRun(on);
+      await SP.saveSettings({ dryRun: on });
+      if (SP.runner) {
+        SP.runner.settings.dryRun = on;
+        this.log(on ? 'Тестовый режим включён' : 'Тестовый режим выключен — предметы будут выставляться', on ? '' : 'ok');
+        if (SP.runner.running) this.log('Применится со следующей партии');
+      }
     }
 
     mount() {
@@ -78,6 +94,7 @@
 
     setDryRun(on) {
       this.$('.warn').classList.toggle('hidden', !on);
+      this.$('.dry').checked = !!on;
     }
 
     setStats({ listed = 0, skipped = 0, failed = 0 }) {

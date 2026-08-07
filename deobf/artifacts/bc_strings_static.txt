@@ -1,0 +1,294 @@
+190	<i8
+215	>i8
+285	GetPositionOnCurve
+305	NextInteger
+341	TB<B>< d
+385	Frame
+395	 J=< <h== i=
+409	new
+417	pcall
+509	math
+573	Workspace
+591	UDim
+617	next
+639	wait
+658	sub
+669	PaddingTop
+686	=[C]
+736	lshift
+746	 <h  B<  I2<
+775	UDim2
+808	tostring
+847	>>l<BH>f=<
+871	GetTangentOnCurve
+977	=J==<
+995	Destroying
+1023	=>x ><H>>>h >d=
+1064	 --[[%s]] return setfenv(function(...) return %s(...) end, setmetatable({ ["%s"] = ... }, { __index = getfenv((...)) })) 
+1195	typeof
+1226	Changed
+1277	><<d <=n>><
+1290	 =h= <<
+1311	bor
+1334	J>>c124>=c145 <=
+1354	Connected
+1373	islclosure
+1399	loadstring
+1411	>d>>x  
+1425	TextButton
+1445	M%M
+1501	< =dd==<>
+1527	ScreenGui
+1556	GetTangentOnCurveArcLength
+1620	lrotate
+1632	= = hbfc163 >==
+1717	iscclosure
+1743	StarterPlayer
+1803	>L T>
+1838	<c210<<=l
+1871	=l<h<j =<c97<I>
+1897	lastlinedefined
+2024	getfenv
+2044	PaddingRight
+2078	resume
+2089	< d=>
+2136	AbsolutePosition
+2164	 bl<
+2209	FromValue
+2248	OrAVOUg
+2263	EnumType
+2322	setmetatable
+2382	=<<c36<
+2429	IsServer
+2483	<=hl bj
+2557	gsub
+2570	currentline
+2615	Rotation
+2637	game
+2693	workspace
+2777	Instance
+2812	=i<B=i6< =
+2841	 <n==d
+2852	FromName
+2865	string
+2873	L< dJ=  =
+2890	> l= J><
+3094	fn<==>T>
+3136	< c34 H==>J><
+3154	The metatable is locked
+3195	SetControlPoints
+3310	close
+3351	traceback
+3446	>p
+3464	>n=<n
+3471	Name
+3523	HhT=<d< =
+3545	Folder
+3559	char
+3565	getinfo
+3597	Position
+3681	DataModel
+3701	a5,
+3706	format
+3728	band
+3734	>n==<=j B> <
+3761	xpcall
+3796	PaddingBottom
+3843	wrap
+3849	f<<h>j< n>< 
+4055	type
+4061	Scale
+6400	 >f=l=d > >
+6442	setfenv
+6457	rep
+6476	MouseBehavior
+6504	MaxSize
+6516	CFrame
+6526	countrz
+6553	Path2DControlPoint
+6581	__index
+6627	MinSize
+6653	GetLength
+6688	EnumItem
+6776	 = l >c118  x<>
+6809	< H<>f=c207 <j= 
+6829	GetService
+6868	LockCenter
+6889	what
+6969	Size
+6981	  > i2<i2> 
+7004	<x< J
+7070	insert
+7088	>L<>
+7094	yield
+7169	pack
+7323	source
+7337	 B 
+7396	utf8
+7451	Shuffle
+7463	GetAsync
+7479	status
+7495	IsClient
+7538	 <>dd<>B<
+7700	table
+7707	>i> f===
+7787	unpack
+7854	 d<T=>n>
+7884	AbsoluteSize
+7917	<d <in =i6
+7929	namewhat
+8039	function
+8087	<T=
+8099	running
+8111	The debug library is required on Luau platforms. Please open a support ticket.
+8197	debug
+8210	Disconnect
+8245	Path2D
+8333	rawget
+8382	 >x =
+8476	select
+8499	TextLabel
+8525	tw
+8531	GetPositionOnCurveArcLength
+8560	<=b=
+8577	<<<Ib=b 
+8589	==H< 
+8602	short_src
+8613	UISizeConstraint
+8649	RequestAsync
+8674	nfcnormalize
+8709	concat
+8750	b>I2  
+8760	Enums
+8767	i2=>b< <x====c31=j
+8787	>bj <
+8803	info
+8809	Random
+8834	q/
+8841	boolean
+8859	> <c238d= 
+8881	<  >n
+8903	   c89<x<h<
+8955	 h>=Jd>
+9001	UIPadding
+9026	Clone
+9047	WaitForChild
+9140	linedefined
+9168	Connect
+9230	><<i<x=<
+9266	IsStudio
+9284	rawset
+9327	=b<>=f  b <
+9340	< T=<c60=>d d><<j  
+9361	Lb<
+9368	Destroy
+9425	Vector3
+9449	Vector2
+9481	>>fT=< 
+9591	defer
+9619	tm	
+9627	gmatch
+9663	UIScale
+9683	tonumber
+9700	T  
+9746	<=>n<<
+9839	ClassName
+9879	<> B <
+9887	#n
+9897	 h<x<>n>=
+9917	number
+9946	>>j  f= L><i 
+9966	:(%d+)[:
+]
+9979	assert
+10007	RunService
+10035	nfdnormalize
+10049	userdata
+10059	IsA
+10120	h =<T  I2h=><
+10141	<=f=f 
+10168	Value
+10246	J=H<
+10264	=I=<J<<
+10318	GetChildren
+10377	bit32
+10422	> =f>dJ=<=i==>
+10444	coroutine
+10482	 x<>H<
+10490	(&
+10540	Luraph
+10605	Parent
+10722	AnchorPoint
+10747	   J <x> 
+10794	cancel
+10813	task
+10852	 = nH=>
+10914	>x<<l >c8=<
+10975	NextUnitVector
+11053	getmetatable
+11086	isvararg
+11096	PaddingLeft
+11109	Enum
+11138	nparams
+11201	delay
+11231	<i2<h>f>l< =
+11247	isyieldable
+11267	identifyexecutor
+11340	HttpService
+11423	PostAsync
+11501	find
+11541	h==L<<<d
+11627	Your Lua environment does not support load or loadstring, therefore you are unable to use Luraph's 'LPH_NO_UPVALUES' macro.
+11766	spawn
+11915	match
+11947	error
+11982	[C]
+12066	LayoutOrder
+12096	create
+12120	==i3>> h =l  =
+12196	6q
+12246	<I3 <f=J >d
+12273	NextNumber
+12299	byte
+227296	O$z
+
+228495	V$F
+248374	?h/
+251174	gZ|D
+254031	Yk_"
+254740	c!A
+256239	[w]
+258682	]H,
+261356	"e$
+263596	2i.
+264659	WI%Cg*
+267514	J*!
+270137	2r,
+270179	ZZ]{
+270719	N2O
+271706	4
+_
+273821	~pA8Kv
+274070	b>
+274245	&>H
+274838	lGsz5
+277810	M
+B5
+280413	kB#
+283307	>{R
+284948	^	%<"
+287576	xgZse
+290750	wg0
+296375	XJc
+303392	'T(
+308224	rEC;
+309430	NIi
+310059	zw}
+314729	Ws
+317815	C\
+320976	BGEp
+323597	'!E|
+332387	Hzo
+337049	Ot@
+348535	Czo[S
+353273	sO8Mk

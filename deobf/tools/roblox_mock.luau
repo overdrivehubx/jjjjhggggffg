@@ -33,7 +33,7 @@ local function tagged(name, t)
     return t
 end
 
-function RBX.typeof(v)
+function RBX.typeof(v) LOG("API typeof", rawtypeof(v))
     local n = typenames[v]
     if n then return n end
     return rawtypeof(v)
@@ -51,7 +51,7 @@ UDimMT.__eq = function(a, b) return a.Scale == b.Scale and a.Offset == b.Offset 
 UDimMT.__tostring = function(a) return ("%g, %d"):format(a.Scale, a.Offset) end
 
 RBX.UDim = {}
-function RBX.UDim.new(s, o)
+function RBX.UDim.new(s, o) LOG("API UDim.new", s, o)
     return tagged("UDim", setmetatable({ Scale = s or 0, Offset = o or 0 }, UDimMT))
 end
 
@@ -71,7 +71,7 @@ UDim2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end
 UDim2MT.__tostring = function(a) return ("{%g, %d},{%g, %d}"):format(a.X.Scale, a.X.Offset, a.Y.Scale, a.Y.Offset) end
 
 RBX.UDim2 = {}
-function RBX.UDim2.new(xs, xo, ys, yo)
+function RBX.UDim2.new(xs, xo, ys, yo) LOG("API UDim2.new", xs, xo, ys, yo)
     if RBX.typeof(xs) == "UDim" then
         return tagged("UDim2", setmetatable({ X = xs, Y = xo }, UDim2MT))
     end
@@ -131,7 +131,7 @@ local function makeVec(name, dims)
         for i, d in dims do p[i] = tostring(rawget(a, d)) end
         return table.concat(p, ", ")
     end
-    function lib.new(...)
+    function lib.new(...) LOG("API " .. name .. ".new", ...)
         local t = {}
         for i, d in dims do t[d] = (select(i, ...)) or 0 end
         return tagged(name, setmetatable(t, MT))
@@ -149,7 +149,7 @@ RBX.Vector3 = makeVec("Vector3", { "X", "Y", "Z" })
 ----------------------------------------------------------------
 RBX.Color3 = {}
 local Color3MT = { __index = {}, __tostring = function(c) return ("%g, %g, %g"):format(c.R, c.G, c.B) end }
-function RBX.Color3.new(r, g, b)
+function RBX.Color3.new(r, g, b) LOG("API Color3.new")
     return tagged("Color3", setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, Color3MT))
 end
 function RBX.Color3.fromRGB(r, g, b) return RBX.Color3.new((r or 0) / 255, (g or 0) / 255, (b or 0) / 255) end
@@ -170,7 +170,7 @@ CFrameMT.__mul = function(a, b) return a end
 CFrameMT.__add = function(a, b) return a end
 CFrameMT.__sub = function(a, b) return a end
 CFrameMT.__tostring = function(a) return tostring(rawget(a, "_pos")) end
-function RBX.CFrame.new(x, y, z)
+function RBX.CFrame.new(x, y, z) LOG("API CFrame.new")
     local pos = RBX.typeof(x) == "Vector3" and x or RBX.Vector3.new(x or 0, y or 0, z or 0)
     return tagged("CFrame", setmetatable({ _pos = pos }, CFrameMT))
 end
@@ -202,6 +202,7 @@ EnumTypeMT.__tostring = function(t) return "Enum." .. rawget(t, "Name") end
 
 local EnumMT = {}
 EnumMT.__index = function(t, k)
+    LOG("API Enum." .. tostring(k))
     local et = tagged("Enum", setmetatable({ Name = k, _items = {}, _next = 0 }, EnumTypeMT))
     rawset(t, k, et)
     return et
@@ -233,7 +234,7 @@ function Signal:Fire(...) for _, c in self._c do if c.Connected then pcall(c._f,
 -- Path2D  (cubic Bezier spline through Path2DControlPoints)
 ----------------------------------------------------------------
 RBX.Path2DControlPoint = {}
-function RBX.Path2DControlPoint.new(pos, lt, rt)
+function RBX.Path2DControlPoint.new(pos, lt, rt) LOG("API Path2DControlPoint.new")
     return tagged("Path2DControlPoint", {
         Position = pos or RBX.UDim2.new(),
         LeftTangent = lt or RBX.UDim2.new(),
@@ -307,7 +308,7 @@ function Path2D:GetMaxControlPoints() return 200 end
 RBX.Random = {}
 local RandomMT = {}
 RandomMT.__index = RandomMT
-function RBX.Random.new(seed)
+function RBX.Random.new(seed) LOG("API Random.new", seed)
     return tagged("Random", setmetatable({ _s = (seed or 0) % 2147483647 }, RandomMT))
 end
 function RandomMT:_next()
@@ -357,6 +358,7 @@ Inst.__newindex = function(self, k, v)
     rawget(self, "_p")[k] = v
 end
 Inst.__tostring = function(self) return rawget(self, "_p").Name end
+Inst.__metatable = "The metatable is locked"
 
 local function newInstance(class, parent)
     local o = setmetatable({ _ch = {}, _p = {} }, Inst)
@@ -544,7 +546,7 @@ RBX.tick = function() return 1700000000 end
 RBX.time = function() return 0 end
 RBX.elapsedTime = function() return 0 end
 RBX.warn = function(...) end
-RBX.identifyexecutor = function() return "Synapse X", "2.0" end
+RBX.identifyexecutor = function() LOG("API identifyexecutor") return "Synapse X", "2.0" end
 RBX.getexecutorname = RBX.identifyexecutor
 RBX.gcinfo = function() return 0 end
 

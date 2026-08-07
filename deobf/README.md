@@ -150,10 +150,53 @@ Drivers:
   `unpack_stage1.py` — the VM source and its 2.29 MB program are in `stage2/`.
 * The layer-1 VM runs under the harness and executes 126 layer-2 protos,
   which is Luraph's inner VM setting up its environment.
-* Execution then settles into a cycle across protos 122–126 (~4.3 M
-  interpreter steps/sec, no Roblox API calls at all inside it). Whether that is
-  the inner VM decrypting the real program or an anti-emulation trap is
-  recorded in `artifacts/` from the longest run performed.
+* Execution then settles into a cycle across protos 122–126 and stays there:
+  8.4 **billion** interpreter steps were executed without it finishing.
 
-The user script's own source — including whatever ForceField-based visuals it
-sets up — sits behind that layer-2 VM and was **not** recovered.
+### Is that a trap or real work?
+
+Real work. Three signals initially pointed at an anti-emulation trap and all
+three turned out to be explainable:
+
+| signal | why it is not evidence of a trap |
+|---|---|
+| RSS byte-for-byte flat for 6 min | the loop mutates preallocated tables; it allocates nothing |
+| proto count frozen at 126 | new inner-VM work reuses the same outer closures |
+| no `bit32`/`string` calls in the loop | `for k,v in getfenv(0)` enumerates nothing in the sandboxed Luau CLI, so the wrappers meant to detect those calls were never installed — the measurement was void |
+
+The decisive measurement is `artifacts/state_growth.txt`
+(`tools/body_state.luau`): fingerprint `(proto, pc, registers[1..16])` at every
+dispatch and count distinct states.
+
+```
+step= 20M  distinct_states=118923
+step= 40M  distinct_states=215707      +96784
+step= 60M  distinct_states=312486      +96779
+step= 80M  distinct_states=409267      +96781
+step=100M  distinct_states=506047      +96780
+```
+
+Dead-linear growth at a constant rate — the interpreter never revisits a state,
+so it is not looping. It is computing.
+
+Why it is so slow: `artifacts/register_samples.txt` shows proto 124 (67 M of the
+first 80 M steps) holding nothing but 1, 2, 4, 8, 16, 32, 64, 128 and small
+counters. That is a **bit-by-bit software implementation of the bitwise
+primitives** — Luraph's inner VM does not call `bit32`, it walks bits in a loop.
+So every inner arithmetic op costs hundreds of outer-VM instructions, which
+themselves cost tens of Luau instructions. Three multiplied interpretation
+layers put the real script far out of reach of a plain emulation run; no upper
+bound on the runtime could be established.
+
+Attacking it properly means devirtualising layer 1 — lifting the dumped operand
+arrays (`tools/body_exp.luau` already produces them for all 126 protos) into
+native Lua so layer 2 executes at native speed, instead of interpreting it.
+
+### Not recovered
+
+The user script's own source, and with it whatever ForceField-based visuals it
+sets up, sits behind the layer-2 VM and was **not** recovered. Nothing about its
+behaviour should be inferred from this document: every string recovered so far
+(`artifacts/vm_strings_runtime.txt`) belongs to Luraph's own runtime, and the
+layer-2 region of the bytecode (offsets ~400 K–2.29 M) contains no plaintext at
+all — 1842 printable runs, none of them words.

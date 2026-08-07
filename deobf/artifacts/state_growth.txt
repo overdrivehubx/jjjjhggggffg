@@ -1,0 +1,5 @@
+###STATE step=20M distinct_states=118923 t=102s
+###STATE step=40M distinct_states=215707 t=209s
+###STATE step=60M distinct_states=312486 t=316s
+###STATE step=80M distinct_states=409267 t=441s
+###STATE step=100M distinct_states=506047 t=550s

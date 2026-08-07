@@ -338,11 +338,39 @@ control to an interpreter that immediately spins on one instruction again.
   the scheduler from the harness and resumes tracked threads; one spawned
   thread does yield and is now resumed. Neither changes the outcome.
 
-The interpreter's instruction word stays at `0x60003028` and its operands stay
-constant (`bxor(32,64)`, `bxor(32,32)`, `bxor(32,16)`, `bxor(32,8)`), so its
-program counter never advances — the same trap word as before any of the fixes.
-Something downstream of the fingerprint still fails to produce a decrypted
-instruction stream, and no cheaply testable hypothesis for it survived.
+### The trap, characterised
+
+The loop is **exactly periodic with a period of 134 calls**
+(`artifacts/trap_cycle.txt`): 40,000 consecutive calls were captured and the
+sequence repeats without deviation. Over 45 million calls the number of distinct
+argument tuples across all protos stays pinned at **2499** — a closed, finite
+state machine that consults nothing outside itself. An obfuscated
+`while true do end`.
+
+Its body only ever decodes one constant word (`0x60003028` into fields
+`12328 / 1536 / 0`) and xors constants (`32^64`, `32^32`, `32^16`, `32^8`).
+A Lua traceback taken from inside it lands under `HC` → `m`, about eleven frames
+deep — so this is the layer-1 program itself, not a side thread.
+
+### Everything ruled out
+
+| hypothesis | test | result |
+|---|---|---|
+| a gate still failing | dump all 61 comparisons | all pass; all windows map every key to `true` |
+| self-integrity via `debug.info` | wrap and log it | never called, not once |
+| missing library names | log every resolution | all resolve, `utf8` / `math` / `debug` |
+| another gate shape | classify every comparison | all 61 share one shape |
+| executor vs vanilla Roblox | run with and without `getgenv` / `identifyexecutor` / `islclosure` / `hookfunction` / … | identical, 2499 either way |
+| busy-wait on a clock | log `tick`, `time`, `elapsedTime`, `os.clock`, `os.time` | never called |
+| wrapper detectable by source name | compile the wrappers via `loadstring(…, "Luraph  ")` so their frames report `[string "Luraph  "]:1`, matching Luraph's own — this matters because Luraph carries `":(%d+)[:\r\n]"`, i.e. it reads line numbers out of error messages | no change |
+| producer/consumer deadlock | tag every call by coroutine | the three spawned threads make 4, 1 and 1 calls total, then never run again |
+| payload fetched at runtime | log `GetService` and all HTTP | `GetService` is never called; no HTTP at all |
+
+The decisive structural fact: the entry into the trap —
+`p338() → p312(state) → p297(state)` — is **byte-identical whether the gates
+pass or fail**. So the trap is not a branch taken on a failed check. Layer 1
+finishes its setup and enters this interpreter normally; the interpreter's
+*program* is what is wrong, and it is constant rather than decrypted.
 
 ## Status
 

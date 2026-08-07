@@ -299,20 +299,61 @@ substitutes the window's middle entry. Choosing the first, middle or last entry
 gives byte-identical execution (all three freeze at exactly call 5896), so the
 matched index is not key material — these are pure gates.
 
-With all 44 gates bypassed the script gets substantially further: it completes
-the fingerprint, tears the probe GUI down, and resolves the whole `math` library
-(all 44 names it asks for exist in current Luau, including `isnan`, `sqrt2`,
-`phi`, `tau`, `map`, `lerp`). Then it traps again — so at least one further
-check exists that the window-shaped detector does not recognise, or something
-downstream still depends on the true engine numbers.
+**The bypass is not an approximation.** Dumping the window tables' *values*
+rather than just their keys (`artifacts/window_values.txt`) shows every one of
+the 61 windows maps all three keys to `true`:
+
+```
+###WIN #1 keys {8244,8245,8246} values {true | true | true}
+###WIN #2 keys {10,11,12}       values {true | true | true}
+```
+
+So the lookup is pure set membership: the probe values gate execution and carry
+no key material, and substituting an in-window value is equivalent to having
+measured correctly. Choosing the first, middle or last key gives byte-identical
+execution, which agrees.
+
+With all gates satisfied the script gets substantially further: it completes the
+fingerprint, tears the probe GUI down, resolves the whole `math` library (all 44
+names it asks for exist in current Luau, including `isnan`, `sqrt2`, `phi`,
+`tau`, `map`, `lerp`) and then `debug.info` / `debug.traceback`. Then it hands
+control to an interpreter that immediately spins on one instruction again.
+
+### What was ruled out at that point
+
+* **Self-integrity probing.** `debug.info` is wrapped and logged in
+  `tools/body_unlock.luau`; across a full run it is **never called**. Luraph does
+  not inspect its own closures at runtime here, so wrapping every proto for
+  instrumentation is not what trips it.
+* **Missing library names.** Every name Luraph resolves — `utf8`, `math`,
+  `debug` — resolves to a real function; the resolution loop (FNV-1a, basis
+  `0x811C9DC5`, hashed per character) completes for all of them.
+* **A second gate shape.** All 61 comparisons in a full run have the identical
+  three-key shape; there is no other window-like check to miss.
+* **Scheduling.** The script calls `task.spawn` twice and `task.delay(20, ...)`.
+  Two real bugs in the mock's scheduler were fixed as a result: deferred work
+  was never drained unless something called `wait()` (nothing does — the spin
+  loop makes no library calls at all), and `task.spawn` resumed a thread once
+  and then dropped it, stranding it if it yielded. `RBX._pump()` now advances
+  the scheduler from the harness and resumes tracked threads; one spawned
+  thread does yield and is now resumed. Neither changes the outcome.
+
+The interpreter's instruction word stays at `0x60003028` and its operands stay
+constant (`bxor(32,64)`, `bxor(32,32)`, `bxor(32,16)`, `bxor(32,8)`), so its
+program counter never advances — the same trap word as before any of the fixes.
+Something downstream of the fingerprint still fails to produce a decrypted
+instruction stream, and no cheaply testable hypothesis for it survived.
 
 ## Status
 
 * Layers 0 and 1: **solved**, reproducible from `unpack_stage1.py`.
 * Layer 2 runs, at 5.1x, past its first real blocker (`utf8` normalisation —
   fixed properly, not bypassed).
-* Its engine fingerprint is fully mapped and all 44 known gates can be passed.
-* It still traps afterwards.
+* Its engine fingerprint is fully mapped, all 61 gates are satisfied, and the
+  gates are proven to be pure membership tests carrying no key material.
+* Self-integrity probing, missing library names, other gate shapes and
+  scheduling have each been ruled out by direct measurement.
+* It still traps afterwards, on the same instruction word as before any fix.
 
 ### Not recovered
 
@@ -323,6 +364,10 @@ fingerprint probes, not to the payload, and the layer-2 region of the bytecode
 (offsets ~400 K–2.29 M) contains no plaintext at all: 1842 printable runs, none
 of them words.
 
-The remaining work is reimplementing enough of Roblox's 2D layout and `Path2D`
-numerics to answer the fingerprint truthfully, or devirtualising layer 1 so
-layer 2 can be analysed statically instead of run.
+Reimplementing Roblox's 2D layout and `Path2D` numerics is no longer the
+blocker: those feed gates that are already satisfiable, and the values are
+provably not key material. The remaining work is to find what produces the
+inner interpreter's instruction stream and why it comes out constant — which
+most likely means devirtualising layer 1 (lifting the dumped operand arrays,
+already produced for every proto by `tools/body_exp.luau`, into native Lua) so
+that stage can be read statically instead of probed at runtime.

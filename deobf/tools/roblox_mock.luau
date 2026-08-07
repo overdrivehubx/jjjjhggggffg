@@ -684,10 +684,30 @@ local function newthread(f, ...)
     return th, table.pack(...)
 end
 
+-- Every thread we ever start is tracked, so one that yields can be resumed
+-- again later. Dropping suspended threads on the floor silently strands any
+-- work the script spawns.
+local live = {}
 local function resume(th, args)
-    if coroutine.status(th) ~= "dead" then
+    if coroutine.status(th) == "suspended" then
         local ok, err = coroutine.resume(th, table.unpack(args, 1, args.n))
         if not ok then LOG("THREAD ERROR", tostring(err)) end
+        if coroutine.status(th) == "suspended" then
+            live[th] = true
+            LOG("thread yielded, kept alive")
+        else
+            live[th] = nil
+        end
+    end
+end
+local EMPTY = table.pack()
+local function resumeLive()
+    for th in live do
+        if coroutine.status(th) == "suspended" then
+            local ok, err = coroutine.resume(th)
+            if not ok then LOG("THREAD ERROR", tostring(err)) end
+        end
+        if coroutine.status(th) ~= "suspended" then live[th] = nil end
     end
 end
 
@@ -698,6 +718,7 @@ local function drain()
         n = n + 1
         resume(job.th, job.args)
     end
+    resumeLive()
 end
 
 local heartbeats = {}
@@ -712,19 +733,35 @@ local function step(dt)
 end
 RBX._step = step
 
+-- The interpreted program can spin without ever calling wait(), so nothing
+-- would drain the deferred queue. _pump lets the harness advance the scheduler
+-- from outside (see body_unlock.luau), which is what actually lets
+-- task.delay/task.defer work fire.
+function RBX._pump(n)
+    for _ = 1, (n or 1) do
+        if #queue == 0 then break end
+        local job = table.remove(queue, 1)
+        LOG("pump: resuming deferred thread")
+        resume(job.th, job.args)
+    end
+    resumeLive()
+    clock = clock + 1
+    for _, sig in heartbeats do sig:Fire(1 / 60) end
+end
+
 RBX.task = {
-    wait = function(t) return step(t) end,
-    spawn = function(f, ...)
+    wait = function(t) LOG("task.wait", t) return step(t) end,
+    spawn = function(f, ...) LOG("task.spawn")
         local th, args = newthread(f, ...)
         resume(th, args)
         return th
     end,
-    defer = function(f, ...)
+    defer = function(f, ...) LOG("task.defer")
         local th, args = newthread(f, ...)
         table.insert(queue, { th = th, args = args })
         return th
     end,
-    delay = function(d, f, ...)
+    delay = function(d, f, ...) LOG("task.delay", d)
         local th, args = newthread(f, ...)
         table.insert(queue, { th = th, args = args })
         return th
@@ -733,7 +770,7 @@ RBX.task = {
     desynchronize = function() end,
     synchronize = function() end,
 }
-RBX.wait = function(t) return step(t) end
+RBX.wait = function(t) LOG("wait", t) return step(t) end
 RBX.spawn = function(f, ...) return RBX.task.spawn(f, ...) end
 RBX.delay = function(d, f, ...) return RBX.task.delay(d, f, ...) end
 RBX.tick = function() return 1700000000 end

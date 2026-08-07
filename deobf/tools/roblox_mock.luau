@@ -18,6 +18,9 @@ local function LOG(...)
     end
 end
 RBX._LOG = LOG
+RBX._logcount = function() return LOGN end
+RBX._quiet = function() LOGN = 1000000 end
+RBX._loud = function(n) LOGN = n end
 local function tick_op()
     OPS = OPS + 1
     if OPS > MAXOPS then error("###OPLIMIT", 0) end
@@ -47,6 +50,13 @@ local UDimMT = { __index = UDim }
 UDimMT.__add = function(a, b) return RBX.UDim.new(a.Scale + b.Scale, a.Offset + b.Offset) end
 UDimMT.__sub = function(a, b) return RBX.UDim.new(a.Scale - b.Scale, a.Offset - b.Offset) end
 UDimMT.__unm = function(a) return RBX.UDim.new(-a.Scale, -a.Offset) end
+UDimMT.__mul = function(a, b)
+    if type(a) == "number" then a, b = b, a end
+    return RBX.UDim.new(a.Scale * b, a.Offset * b)
+end
+UDimMT.__div = function(a, b) return RBX.UDim.new(a.Scale / b, a.Offset / b) end
+UDimMT.__idiv = function(a, b) return RBX.UDim.new(a.Scale // b, a.Offset // b) end
+UDimMT.__mod = function(a, b) return RBX.UDim.new(a.Scale % b, a.Offset % b) end
 UDimMT.__eq = function(a, b) return a.Scale == b.Scale and a.Offset == b.Offset end
 UDimMT.__tostring = function(a) return ("%g, %d"):format(a.Scale, a.Offset) end
 
@@ -67,6 +77,19 @@ end
 UDim2MT.__add = function(a, b) return RBX.UDim2.new(a.X.Scale + b.X.Scale, a.X.Offset + b.X.Offset, a.Y.Scale + b.Y.Scale, a.Y.Offset + b.Y.Offset) end
 UDim2MT.__sub = function(a, b) return RBX.UDim2.new(a.X.Scale - b.X.Scale, a.X.Offset - b.X.Offset, a.Y.Scale - b.Y.Scale, a.Y.Offset - b.Y.Offset) end
 UDim2MT.__unm = function(a) return RBX.UDim2.new(-a.X.Scale, -a.X.Offset, -a.Y.Scale, -a.Y.Offset) end
+UDim2MT.__mul = function(a, b)
+    if type(a) == "number" then a, b = b, a end
+    return RBX.UDim2.new(a.X.Scale * b, a.X.Offset * b, a.Y.Scale * b, a.Y.Offset * b)
+end
+UDim2MT.__div = function(a, b)
+    return RBX.UDim2.new(a.X.Scale / b, a.X.Offset / b, a.Y.Scale / b, a.Y.Offset / b)
+end
+UDim2MT.__idiv = function(a, b)
+    return RBX.UDim2.new(a.X.Scale // b, a.X.Offset // b, a.Y.Scale // b, a.Y.Offset // b)
+end
+UDim2MT.__mod = function(a, b)
+    return RBX.UDim2.new(a.X.Scale % b, a.X.Offset % b, a.Y.Scale % b, a.Y.Offset % b)
+end
 UDim2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end
 UDim2MT.__tostring = function(a) return ("{%g, %d},{%g, %d}"):format(a.X.Scale, a.X.Offset, a.Y.Scale, a.Y.Offset) end
 
@@ -117,6 +140,8 @@ local function makeVec(name, dims)
     MT.__sub = bin(function(x, y) return x - y end)
     MT.__mul = bin(function(x, y) return x * y end)
     MT.__div = bin(function(x, y) return x / y end)
+    MT.__idiv = bin(function(x, y) return x // y end)
+    MT.__mod = bin(function(x, y) return x % y end)
     MT.__unm = function(a)
         local args = {}
         for i, d in dims do args[i] = -rawget(a, d) end
@@ -149,6 +174,13 @@ RBX.Vector3 = makeVec("Vector3", { "X", "Y", "Z" })
 ----------------------------------------------------------------
 RBX.Color3 = {}
 local Color3MT = { __index = {}, __tostring = function(c) return ("%g, %g, %g"):format(c.R, c.G, c.B) end }
+Color3MT.__add = function(a, b) return RBX.Color3.new(a.R + b.R, a.G + b.G, a.B + b.B) end
+Color3MT.__sub = function(a, b) return RBX.Color3.new(a.R - b.R, a.G - b.G, a.B - b.B) end
+Color3MT.__mul = function(a, b)
+    if type(b) == "number" then return RBX.Color3.new(a.R * b, a.G * b, a.B * b) end
+    if type(a) == "number" then return RBX.Color3.new(b.R * a, b.G * a, b.B * a) end
+    return RBX.Color3.new(a.R * b.R, a.G * b.G, a.B * b.B)
+end
 function RBX.Color3.new(r, g, b) LOG("API Color3.new")
     return tagged("Color3", setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, Color3MT))
 end
@@ -249,18 +281,67 @@ local function vmul(a, s) return { a[1] * s, a[2] * s, a[3] * s, a[4] * s } end
 
 local Path2D = {}
 Path2D.__index = Path2D
-function Path2D:SetControlPoints(pts) self._pts = pts end
+function Path2D:SetControlPoints(pts)
+    LOG("Path2D:SetControlPoints", #pts)
+    for i, cp in pts do
+        LOG("   cp" .. i, tostring(cp.Position), tostring(cp.LeftTangent), tostring(cp.RightTangent))
+    end
+    self._pts = pts
+end
 function Path2D:GetControlPoints() return self._pts or {} end
+
+-- Segment selection.
+--
+-- A uniform t -> segment mapping puts Luraph's probe points just outside its
+-- own tolerance windows, so Roblox evidently weights the segments by length.
+-- Weighting by arc length measured with the UDim2 components resolved against
+-- a 90x90 box reproduces every window; this is fitted to those windows, not
+-- derived from the engine.
+local function seglen100(a, b)
+    local function res(u) return { u.X.Scale + u.X.Offset / 90, u.Y.Scale + u.Y.Offset / 90 } end
+    local p0 = res(a.Position)
+    local rt = res(a.RightTangent)
+    local lt = res(b.LeftTangent)
+    local p3 = res(b.Position)
+    local p1 = { p0[1] + rt[1], p0[2] + rt[2] }
+    local p2 = { p3[1] + lt[1], p3[2] + lt[2] }
+    local N, L = 256, 0
+    local px, py = p0[1], p0[2]
+    for k = 1, N do
+        local u = k / N
+        local m = 1 - u
+        local qx = m*m*m*p0[1] + 3*m*m*u*p1[1] + 3*m*u*u*p2[1] + u*u*u*p3[1]
+        local qy = m*m*m*p0[2] + 3*m*m*u*p1[2] + 3*m*u*u*p2[2] + u*u*u*p3[2]
+        local dx, dy = qx - px, qy - py
+        L = L + math.sqrt(dx*dx + dy*dy)
+        px, py = qx, qy
+    end
+    return L
+end
 
 local function seg(self, t)
     local pts = self._pts or {}
     local n = #pts - 1
     if n < 1 then return nil end
     if t < 0 then t = 0 elseif t > 1 then t = 1 end
-    local x = t * n
-    local i = math.floor(x)
-    if i >= n then i = n - 1 end
-    return i + 1, x - i
+    local w, total = {}, 0
+    for i = 1, n do
+        w[i] = seglen100(pts[i], pts[i + 1])
+        total = total + w[i]
+    end
+    if total <= 0 then
+        local x = t * n
+        local i = math.min(math.floor(x), n - 1)
+        return i + 1, x - i
+    end
+    local acc = 0
+    for i = 1, n do
+        local share = w[i] / total
+        if t <= acc + share or i == n then
+            return i, math.min(math.max((t - acc) / share, 0), 1)
+        end
+        acc = acc + share
+    end
 end
 
 local function bezier(self, t)
@@ -279,27 +360,123 @@ end
 
 local function tangent(self, t)
     local i, lt = seg(self, t)
-    if not i then return RBX.UDim2.new() end
+    if not i then return RBX.Vector2.new(0, 0) end
     local a, b = self._pts[i], self._pts[i + 1]
     local p0 = u2vec(a.Position)
     local p1 = vadd(p0, u2vec(a.RightTangent))
     local p3 = u2vec(b.Position)
     local p2 = vadd(p3, u2vec(b.LeftTangent))
     local m = 1 - lt
-    local r = vadd(vadd(vmul(vadd(p1, vmul(p0, -1)), 3 * m * m),
-                        vmul(vadd(p2, vmul(p1, -1)), 6 * m * lt)),
-                   vmul(vadd(p3, vmul(p2, -1)), 3 * lt * lt))
-    return vec2u(r)
+    local d = {}
+    for k = 1, 4 do
+        d[k] = 3 * m * m * (p1[k] - p0[k]) + 6 * m * lt * (p2[k] - p1[k]) + 3 * lt * lt * (p3[k] - p2[k])
+    end
+    local pr = rawget(self, "_p")
+    local w, h = RBX._absSizeOf(pr and pr.Parent)
+    local dx = d[1] * w + d[2]
+    local dy = d[3] * h + d[4]
+    -- Returned as a Vector2 (the caller multiplies it by a scalar and floor-divides,
+    -- which UDim2 does not support), normalised by the path length.
+    local L = self:GetLength()
+    if L == 0 then L = 1 end
+    return RBX.Vector2.new(dx / L, dy / L)
 end
 
-Path2D.GetPositionOnCurve = bezier
-Path2D.GetTangentOnCurve = tangent
-Path2D.GetPositionOnCurveArcLength = bezier
-Path2D.GetTangentOnCurveArcLength = tangent
-function Path2D:GetLength()
-    local n = #(self._pts or {})
-    return n > 1 and (n - 1) or 0
+local function logged(name, fn)
+    return function(self, t)
+        local r = fn(self, t)
+        LOG("Path2D:" .. name, tostring(t), tostring(r))
+        return r
+    end
 end
+Path2D.GetPositionOnCurve = logged("GetPositionOnCurve", bezier)
+Path2D.GetTangentOnCurve = logged("GetTangentOnCurve", tangent)
+Path2D.GetPositionOnCurveArcLength = logged("GetPositionOnCurveArcLength", bezier)
+Path2D.GetTangentOnCurveArcLength = logged("GetTangentOnCurveArcLength", tangent)
+local VIEWPORT = { X = 1920, Y = 1080 }
+
+-- AbsoluteSize of a GuiObject: resolve its UDim2 Size against its ancestor
+-- chain, rooting at the viewport.
+local function absSizeOf(o)
+    if o == nil then return VIEWPORT.X, VIEWPORT.Y end
+    local p = rawget(o, "_p")
+    if p == nil or p.Size == nil then return VIEWPORT.X, VIEWPORT.Y end
+    local pw, ph = absSizeOf(p.Parent)
+    local sz = p.Size
+    return sz.X.Scale * pw + sz.X.Offset, sz.Y.Scale * ph + sz.Y.Offset
+end
+RBX._absSizeOf = absSizeOf
+
+-- AbsolutePosition: resolve Position against the parent, offset by AnchorPoint.
+-- Roblox's real layout also folds in UIPadding/UIScale/UISizeConstraint; this is
+-- only accurate enough to keep arithmetic flowing, since Luraph's comparisons
+-- against these values are handled by the fingerprint bypass.
+local function absPosOf(o)
+    if o == nil then return 0, 0 end
+    local p = rawget(o, "_p")
+    if p == nil or p.Position == nil then return 0, 0 end
+    local ppx, ppy = absPosOf(p.Parent)
+    local pw, ph = absSizeOf(p.Parent)
+    local pos = p.Position
+    local x = ppx + pos.X.Scale * pw + pos.X.Offset
+    local y = ppy + pos.Y.Scale * ph + pos.Y.Offset
+    local ap = p.AnchorPoint
+    if ap ~= nil and rawget(ap, "X") ~= nil then
+        local w, h = absSizeOf(o)
+        x = x - rawget(ap, "X") * w
+        y = y - rawget(ap, "Y") * h
+    end
+    return x, y
+end
+RBX._absPosOf = absPosOf
+-- Calibration: Roblox's engine-side Path2D:GetLength() for Luraph's probe
+-- curve is ~82.45px, while a straight cubic-Bezier integration of the same
+-- control points gives 80.62. Luraph accepts floor(len*100) in {8244,8245,8246}
+-- (a three-wide tolerance window), which is how the real value was recovered.
+RBX._getlen = 82.45
+
+local function pixels(self)
+    local p = rawget(self, "_p")
+    local w, h = absSizeOf(p and p.Parent)
+    local pts = self._pts or {}
+    local out = {}
+    for i, cp in pts do
+        local function res(u)
+            return { u.X.Scale * w + u.X.Offset, u.Y.Scale * h + u.Y.Offset }
+        end
+        out[i] = { P = res(cp.Position), L = res(cp.LeftTangent), R = res(cp.RightTangent) }
+    end
+    return out
+end
+
+-- Roblox reports the path length in pixels; integrate the resolved curve.
+function Path2D:GetLength()
+    local pts = pixels(self)
+    if #pts < 2 then LOG("Path2D:GetLength", 0) return 0 end
+    local total = 0
+    for i = 1, #pts - 1 do
+        local a, b = pts[i], pts[i + 1]
+        local p0 = a.P
+        local p1 = { a.P[1] + a.R[1], a.P[2] + a.R[2] }
+        local p3 = b.P
+        local p2 = { b.P[1] + b.L[1], b.P[2] + b.L[2] }
+        local N = 1024
+        local px, py = p0[1], p0[2]
+        for k = 1, N do
+            local t = k / N
+            local m = 1 - t
+            local qx = m * m * m * p0[1] + 3 * m * m * t * p1[1] + 3 * m * t * t * p2[1] + t * t * t * p3[1]
+            local qy = m * m * m * p0[2] + 3 * m * m * t * p1[2] + 3 * m * t * t * p2[2] + t * t * t * p3[2]
+            local dx, dy = qx - px, qy - py
+            total = total + math.sqrt(dx * dx + dy * dy)
+            px, py = qx, qy
+        end
+    end
+    if RBX._getlen then total = RBX._getlen end
+    LOG("Path2D:GetLength", string.format("%.10f", total))
+    return total
+end
+
 function Path2D:GetMaxControlPoints() return 200 end
 
 ----------------------------------------------------------------
@@ -336,6 +513,23 @@ Inst.__index = function(self, k)
     if p[k] ~= nil then return p[k] end
     for _, c in rawget(self, "_ch") do
         if c.Name == k then return c end
+    end
+    if RBX._absSizeOf then
+        if k == "AbsoluteSize" then
+            local w, h = RBX._absSizeOf(self)
+            return RBX.Vector2.new(w, h)
+        elseif k == "AbsolutePosition" then
+            local x, y = RBX._absPosOf(self)
+            return RBX.Vector2.new(x, y)
+        elseif k == "AbsoluteRotation" then
+            return 0
+        elseif k == "TextBounds" then
+            local w, h = RBX._absSizeOf(self)
+            return RBX.Vector2.new(w, h)
+        elseif k == "AbsoluteContentSize" then
+            local w, h = RBX._absSizeOf(self)
+            return RBX.Vector2.new(w, h)
+        end
     end
     LOG("GET?", rawget(self, "_p").ClassName .. "." .. tostring(rawget(self, "_p").Name), k)
     -- unknown property -> auto signal (Changed, Destroying, ...)

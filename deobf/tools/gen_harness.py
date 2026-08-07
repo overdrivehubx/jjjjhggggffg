@@ -55,9 +55,13 @@ def main():
         return '\n'.join(lines)
 
     mock = open(os.path.join(DIR, 'roblox_mock.luau'), 'r').read()
+    norm = open(os.path.join(DIR, 'utf8norm.luau'), 'r').read()
 
     with open(out, 'w') as f:
         f.write(PRELUDE)
+        f.write('local _G_GETLENGTH_OVERRIDE = %s\n' % os.environ.get('GETLEN', 'nil'))
+        f.write('local UTF8NORM = (function()\n' + norm + '\nend)()\n')
+        f.write('local GETLENGTH_OVERRIDE = _G_GETLENGTH_OVERRIDE\n')
         f.write('local RBX = (function()\n' + mock + '\nend)()\n')
         f.write(emit('VMSRC', vm) + '\n')
         f.write(emit('BCSTR', bc) + '\n')

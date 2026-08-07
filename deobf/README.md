@@ -155,8 +155,12 @@ Drivers:
 
 ### Is that a trap or real work?
 
-Real work. Three signals initially pointed at an anti-emulation trap and all
-three turned out to be explainable:
+**It is a trap.** An earlier revision of this file concluded the opposite from
+distinct-state growth; that measurement was taken at the *wrong layer* and the
+conclusion was wrong. Details below, then the correction.
+
+Three signals initially pointed at a trap and all three are individually
+explainable:
 
 | signal | why it is not evidence of a trap |
 |---|---|
@@ -176,27 +180,149 @@ step= 80M  distinct_states=409267      +96781
 step=100M  distinct_states=506047      +96780
 ```
 
-Dead-linear growth at a constant rate — the interpreter never revisits a state,
-so it is not looping. It is computing.
+Dead-linear growth — but that is a measurement of the **outer** VM's state,
+which includes free-running loop counters. Counters alone make every state
+unique whether or not anything is progressing, so this proves nothing.
 
-Why it is so slow: `artifacts/register_samples.txt` shows proto 124 (67 M of the
-first 80 M steps) holding nothing but 1, 2, 4, 8, 16, 32, 64, 128 and small
-counters. That is a **bit-by-bit software implementation of the bitwise
-primitives** — Luraph's inner VM does not call `bit32`, it walks bits in a loop.
-So every inner arithmetic op costs hundreds of outer-VM instructions, which
-themselves cost tens of Luau instructions. Three multiplied interpretation
-layers put the real script far out of reach of a plain emulation run; no upper
-bound on the runtime could be established.
+**The correct measurement is one layer down.** Layer 2's interpreter fetches its
+current instruction word through two 0-argument protos. Recording what those
+return (`tools/body_lift.luau`) settles it:
 
-Attacking it properly means devirtualising layer 1 — lifting the dumped operand
-arrays (`tools/body_exp.luau` already produces them for all 126 protos) into
-native Lua so layer 2 executes at native speed, instead of interpreting it.
+```
+24,000,000 fetches -> 2 distinct instruction words
+```
+
+Layer 2 re-executes a single instruction forever: its program counter never
+advances. That is a jump-to-self, i.e. Luraph's anti-tamper trap firing after a
+failed environment check.
+
+### Why it is so slow, and how that was fixed
+
+`artifacts/register_samples.txt` shows the hot proto holding nothing but
+1, 2, 4, 8, 16, 32, 64, 128 and small counters: Luraph's inner VM implements its
+**bitwise primitives bit-by-bit in bytecode** rather than calling `bit32`, so
+each one costs hundreds of outer-VM instructions.
+
+`tools/body_lift.luau` lifts them back out. It wraps every proto (via the
+`return e` site in `YD`), watches its `(args -> result)` behaviour against a
+table of native candidates, and once exactly one candidate survives a
+4000-call learning window it swaps in the native version behind a type guard,
+with a differential re-check on ~1 call in 65536. Two protos are identified
+automatically and confirmed with no divergence:
+
+```
+proto (len 113) -> bit32.bxor        (4000 confirmed samples)
+proto (len  81) -> 1-based bitfield  (3840 confirmed)  [over arshift/rshift/lshift, each 1280]
+```
+
+The bitfield candidate wins on the "confirmed on the most calls" rule: the shift
+candidates only ever saw the 2-argument subset, so bitfield explains a strict
+superset of the observed behaviour.
+
+Throughput, measured in layer-2 instructions per second:
+
+| | rate |
+|---|---|
+| baseline | 33,000/s |
+| bxor + bitfield lifted | 168,000/s (**5.1x**) |
+
+(`--codegen` made no difference. Inlining the type guards, which the profiler
+blamed for ~28% of runtime, bought only a further 7%.)
+
+## The environment check that fires the trap
+
+With the VM running fast enough to iterate, the checks became findable. Layer 2
+resolves its globals by FNV-hashing their names, and the trap fires immediately
+after it finishes walking the `utf8` table.
+
+**The blocker is `utf8.nfcnormalize` / `utf8.nfdnormalize`.** Those are Roblox
+extensions; the stock Luau CLI's `utf8` has only `offset`, `codes`, `codepoint`,
+`charpattern`, `len` and `char`. Luraph's own constant pool carries the test
+vectors it normalises — two Hangul strings, one in NFD (decomposed jamo) and one
+in NFC (precomposed, plus a `Ḅ` whose decomposition is `B` + combining dot
+below). Hangul is exactly where NFC and NFD differ visibly, which is why it was
+chosen.
+
+`tools/gen_utf8norm.py` emits a real implementation (`tools/utf8norm.luau`):
+Hangul composition/decomposition algorithmically, everything else from generated
+canonical decomposition, combining-class and primary-composite tables (707 / 1493
+/ 928 entries, BMP). It reproduces Luraph's own vectors exactly in both
+directions.
+
+With normalisation in place the layer-2 VM stops trapping and starts running the
+real program.
+
+## The engine fingerprint behind it
+
+What it runs first is a multi-stage Roblox fingerprint. Each probe reduces an
+engine-computed number to `floor(value * 100)` and looks it up in a **three-wide
+tolerance window** baked into Luraph's bytecode — the window exists so the check
+survives small float differences across platforms. All 44 observed windows are in
+`artifacts/fingerprint_windows.txt`.
+
+**Stage 1 — Path2D.** It builds a `ScreenGui` > `Frame` (sized `UDim2.new(0,268,0,150)`,
+so the geometry is viewport-independent) > `Path2D`, feeds it three
+`Path2DControlPoint`s, and samples:
+
+| probe | window | meaning |
+|---|---|---|
+| `GetLength()` | {8244, 8245, 8246} | real engine length ≈ **82.45px** |
+| `GetPositionOnCurve(11/15).X.Scale` | {10, 11, 12} | |
+| `GetPositionOnCurve(11/15).Y.Scale` | {3, 4, 5} | |
+| `GetPositionOnCurve(3/15).X.Scale` | {7, 8, 9} | |
+| `GetPositionOnCurve(3/15).Y.Scale` | {17, 18, 19} | |
+| `GetTangentOnCurve(7/15).X` | {-35, -34, -33} | |
+
+A straight cubic-Bezier integration of those control points gives 80.62, not
+82.45, so the engine's curve handling differs from the obvious reading. The
+tangent probe also proves `GetTangentOnCurve` returns something supporting
+`* 100` and `// 1` — a `Vector2`, not a `UDim2`.
+
+Fitting a segment-weighting parameter makes the first six windows pass
+simultaneously (a real constraint — six independent windows, one parameter), but
+the seventh breaks the model: the checked component would have to be ≈ -0.34
+while the x-derivative is positive everywhere on this path. **The fit is
+therefore not the engine's actual semantics**, and further fitting would just be
+manufacturing numbers until a gate opens.
+
+**Stage 2 — layout.** It then builds a randomised tree of `Frame`, `TextLabel`,
+`TextButton`, `UIPadding`, `UIScale` and `UISizeConstraint` with arbitrary
+`Rotation`, `AnchorPoint` and `LayoutOrder`, reads back the engine-computed
+`AbsolutePosition` / `AbsoluteSize`, and runs 36 more windowed checks on those.
+Passing these honestly means reimplementing Roblox's 2D layout engine.
+
+### Gate bypass
+
+Since the windows are Luraph's own constants, `tools/body_unlock.luau` satisfies
+the comparison instead of faking the engine: when a probe misses its window, it
+substitutes the window's middle entry. Choosing the first, middle or last entry
+gives byte-identical execution (all three freeze at exactly call 5896), so the
+matched index is not key material — these are pure gates.
+
+With all 44 gates bypassed the script gets substantially further: it completes
+the fingerprint, tears the probe GUI down, and resolves the whole `math` library
+(all 44 names it asks for exist in current Luau, including `isnan`, `sqrt2`,
+`phi`, `tau`, `map`, `lerp`). Then it traps again — so at least one further
+check exists that the window-shaped detector does not recognise, or something
+downstream still depends on the true engine numbers.
+
+## Status
+
+* Layers 0 and 1: **solved**, reproducible from `unpack_stage1.py`.
+* Layer 2 runs, at 5.1x, past its first real blocker (`utf8` normalisation —
+  fixed properly, not bypassed).
+* Its engine fingerprint is fully mapped and all 44 known gates can be passed.
+* It still traps afterwards.
 
 ### Not recovered
 
 The user script's own source, and with it whatever ForceField-based visuals it
-sets up, sits behind the layer-2 VM and was **not** recovered. Nothing about its
-behaviour should be inferred from this document: every string recovered so far
-(`artifacts/vm_strings_runtime.txt`) belongs to Luraph's own runtime, and the
-layer-2 region of the bytecode (offsets ~400 K–2.29 M) contains no plaintext at
-all — 1842 printable runs, none of them words.
+sets up, was **not** recovered. Nothing about its behaviour should be inferred
+from this document — every `Instance.new` observed so far belongs to Luraph's
+fingerprint probes, not to the payload, and the layer-2 region of the bytecode
+(offsets ~400 K–2.29 M) contains no plaintext at all: 1842 printable runs, none
+of them words.
+
+The remaining work is reimplementing enough of Roblox's 2D layout and `Path2D`
+numerics to answer the fingerprint truthfully, or devirtualising layer 1 so
+layer 2 can be analysed statically instead of run.

@@ -439,6 +439,40 @@ fingerprint probes, not to the payload, and the layer-2 region of the bytecode
 (offsets ~400 K–2.29 M) contains no plaintext at all: 1842 printable runs, none
 of them words.
 
+## Devirtualisation: the disassembler
+
+`tools/patch_dispatch.py` splices `_T(m, pc, regs, F, J, P, R, i, j, S, Q)` into
+all three dispatch sites, so the harness sees the whole decoded proto once per
+executed instruction. `tools/body_disasm.luau` dumps every proto's operand
+arrays; `tools/body_regtrace.luau` snapshots the register file at each
+instruction, which makes opcode semantics recoverable as the delta between
+consecutive snapshots — no need to untangle the dispatch tree by hand.
+
+`artifacts/opcodes.md` is what that yields so far, each entry backed by an
+observed register write: `201` load-constant, `94` get-global, `186` get-field,
+`206`/`35` closure, `112` call, `105` call-with-loaded-args, `148`/`248` opaque
+predicates. `artifacts/disasm_trap_protos.txt` is the disassembly of the protos
+around the trap and `artifacts/trace_into_trap.txt` the instruction trace with
+registers.
+
+Two structural facts come out of it:
+
+* **Control flow is flattened through a state variable.** Opcode `224` is the
+  jump, but its target is not its operand: pc=8 with `F=30` goes to 31 while
+  pc=14 with the same `F=71` goes to 72 and pc=31 with `F=71` goes to 9. The
+  successor is computed by a `78 → 26 → 47` arithmetic chain from constants, so
+  recovering the CFG statically means evaluating that arithmetic per block.
+* **The trap is reached unconditionally from its immediate caller.** The chain is
+  `p235 → p236 → p237 → p238`; in `p237`, pc=27 builds the closure and pc=28
+  calls it with no branch in between. So the decision lives further up, in the
+  state arithmetic of `p235` or above — which is exactly the part that needs the
+  CFG recovery above.
+
+This is the foundation for finishing the job, and it works; it is not the
+finished job. Completing it means deriving the full opcode table (~250 opcodes
+across three dispatch variants) and evaluating the flattening arithmetic well
+enough to reconstruct control flow across ~360 protos.
+
 Reimplementing Roblox's 2D layout and `Path2D` numerics is no longer the
 blocker: those feed gates that are already satisfiable, and the values are
 provably not key material. The remaining work is to find what produces the

@@ -352,6 +352,53 @@ Its body only ever decodes one constant word (`0x60003028` into fields
 A Lua traceback taken from inside it lands under `HC` → `m`, about eleven frames
 deep — so this is the layer-1 program itself, not a side thread.
 
+### Where the payload actually is
+
+Instrumenting every `buffer` read (`tools/body_cov2.luau`) settles the shape of
+the problem:
+
+* The container is **one contiguous byte stream with zero gaps**, consumed
+  strictly in order.
+* Exactly **223,727 of 2,291,341 bytes are ever read**. The remaining
+  **2.07 MB — 90% — is never touched, in any configuration.**
+* So the trap fires *before* the payload is deserialised at all. Nothing is
+  being mis-decrypted; it is simply never read.
+
+### Luraph's own answer key is in the file, in plaintext
+
+The last 244 bytes of the parsed region are the fingerprint's ground truth:
+**61 little-endian int32 at offsets 223,483..223,723**, one per probe, each the
+centre `E` of the window `{E-1, E, E+1}` the VM builds at check time
+(`artifacts/expected_probe_values.txt`). The first entry is `8245`, i.e.
+`Path2D:GetLength() == 82.45` on a real Roblox client — which is exactly the
+value fitted earlier from the window alone.
+
+The reader consumes this table **lazily, one entry per probe**, which is why the
+read extent is a progress meter: a failing run stops at 223,503 (six probes in,
+at the tangent check), a fully bypassed run consumes all 61 and stops at 223,723.
+
+### Raw measurements do not matter
+
+With the bypass in place, setting `Path2D:GetLength()` to a deliberately wrong
+`1.0` instead of `82.45` produces **byte-identical execution** — same 216,383
+reads, same final offset, same last-read call index. Only the gate result is
+consumed downstream.
+
+That retires the biggest remaining work item: reimplementing Roblox's `Path2D`
+numerics and 2D layout engine would gain nothing. The answer key is useful as a
+validation oracle if anyone wants to do it anyway, but it is not on the path.
+
+### The payload's constants are encrypted; the VM's are not
+
+String constants in the container are framed `0x29 <len:u8> <bytes>`. Validated
+against the 495 strings actually read in the head, a naive scan for that framing
+gets **99.6% recall at 88.4% precision**. Running the same scan over the 2.07 MB
+payload region yields **3 junk hits out of 7,296 candidates** — no plaintext at
+all, against 495 in the head. The region is not high-entropy either (5.78 bits,
+gzip 0.48, versus 5.63 / 0.55 for the head), so it is structured data with
+encrypted constants: Luraph leaves its own runtime strings readable and encrypts
+the user script's.
+
 ### Everything ruled out
 
 | hypothesis | test | result |

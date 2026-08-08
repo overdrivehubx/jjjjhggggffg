@@ -1,0 +1,68 @@
+# Luraph's own ground truth, stored PLAINTEXT in the decompressed blob.
+# 61 little-endian int32 at offsets 223483..223723, one per probe, each the
+# centre E of the tolerance window {E-1, E, E+1} the VM builds at check time.
+# The probe compares floor(measured * 100) against that set.
+#
+# offset   value      measured value it encodes   (probe source, where identified)
+
+223483   8245       82.4500      Path2D:GetLength()
+223487   11         0.1100       GetPositionOnCurve(11/15).X.Scale
+223491   4          0.0400       GetPositionOnCurve(11/15).Y.Scale
+223495   8          0.0800       GetPositionOnCurve(3/15).X.Scale
+223499   18         0.1800       GetPositionOnCurve(3/15).Y.Scale
+223503   -34        -0.3400      GetTangentOnCurve(7/15).X
+223507   -5560      -55.6000     
+223511   700        7.0000       
+223515   2175       21.7500      
+223519   13         0.1300       
+223523   11         0.1100       
+223527   11         0.1100       
+223531   4          0.0400       
+223535   4893       48.9300      
+223539   -2605      -26.0500     
+223543   5333       53.3300      
+223547   -2340      -23.4000     
+223551   -57600     -576.0000    layout probe (AbsolutePosition / AbsoluteSize)
+223555   91800      918.0000     layout probe (AbsolutePosition / AbsoluteSize)
+223559   101100     1011.0000    layout probe (AbsolutePosition / AbsoluteSize)
+223563   161100     1611.0000    layout probe (AbsolutePosition / AbsoluteSize)
+223567   -246100    -2461.0000   layout probe (AbsolutePosition / AbsoluteSize)
+223571   137892     1378.9200    layout probe (AbsolutePosition / AbsoluteSize)
+223575   12230      122.3000     layout probe (AbsolutePosition / AbsoluteSize)
+223579   50573      505.7300     layout probe (AbsolutePosition / AbsoluteSize)
+223583   -289791    -2897.9100   layout probe (AbsolutePosition / AbsoluteSize)
+223587   183595     1835.9500    layout probe (AbsolutePosition / AbsoluteSize)
+223591   11345      113.4500     layout probe (AbsolutePosition / AbsoluteSize)
+223595   25746      257.4600     layout probe (AbsolutePosition / AbsoluteSize)
+223599   -270189    -2701.8900   layout probe (AbsolutePosition / AbsoluteSize)
+223603   169579     1695.7900    layout probe (AbsolutePosition / AbsoluteSize)
+223607   18613      186.1300     layout probe (AbsolutePosition / AbsoluteSize)
+223611   44112      441.1200     layout probe (AbsolutePosition / AbsoluteSize)
+223615   -267296    -2672.9600   layout probe (AbsolutePosition / AbsoluteSize)
+223619   208187     2081.8700    layout probe (AbsolutePosition / AbsoluteSize)
+223623   22888      228.8800     layout probe (AbsolutePosition / AbsoluteSize)
+223627   39818      398.1800     layout probe (AbsolutePosition / AbsoluteSize)
+223631   -266813    -2668.1300   layout probe (AbsolutePosition / AbsoluteSize)
+223635   178047     1780.4700    layout probe (AbsolutePosition / AbsoluteSize)
+223639   12813      128.1300     layout probe (AbsolutePosition / AbsoluteSize)
+223643   5184       51.8400      layout probe (AbsolutePosition / AbsoluteSize)
+223647   -256882    -2568.8200   layout probe (AbsolutePosition / AbsoluteSize)
+223651   184735     1847.3500    layout probe (AbsolutePosition / AbsoluteSize)
+223655   31046      310.4600     layout probe (AbsolutePosition / AbsoluteSize)
+223659   56207      562.0700     layout probe (AbsolutePosition / AbsoluteSize)
+223663   -109896    -1098.9600   layout probe (AbsolutePosition / AbsoluteSize)
+223667   328867     3288.6700    layout probe (AbsolutePosition / AbsoluteSize)
+223671   40700      407.0000     layout probe (AbsolutePosition / AbsoluteSize)
+223675   17168      171.6800     layout probe (AbsolutePosition / AbsoluteSize)
+223679   -302099    -3020.9900   layout probe (AbsolutePosition / AbsoluteSize)
+223683   169418     1694.1800    layout probe (AbsolutePosition / AbsoluteSize)
+223687   2231       22.3100      layout probe (AbsolutePosition / AbsoluteSize)
+223691   11392      113.9200     layout probe (AbsolutePosition / AbsoluteSize)
+223695   -263088    -2630.8800   layout probe (AbsolutePosition / AbsoluteSize)
+223699   180728     1807.2800    layout probe (AbsolutePosition / AbsoluteSize)
+223703   7018       70.1800      layout probe (AbsolutePosition / AbsoluteSize)
+223707   2416       24.1600      layout probe (AbsolutePosition / AbsoluteSize)
+223711   -288826    -2888.2600   layout probe (AbsolutePosition / AbsoluteSize)
+223715   148443     1484.4300    layout probe (AbsolutePosition / AbsoluteSize)
+223719   1706       17.0600      layout probe (AbsolutePosition / AbsoluteSize)
+223723   8728       87.2800      layout probe (AbsolutePosition / AbsoluteSize)
